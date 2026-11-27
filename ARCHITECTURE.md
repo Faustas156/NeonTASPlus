@@ -3,6 +3,7 @@
 > Structural map of where code lives and how data flows. Read on demand before planning or multi-file changes. Keep entries to 1 sentence per file.
 
 ## Entrypoints
+- `README.md` — user guide: install, hotkeys, `.nwtas` format, re-recording, recording, import, settings.
 - `src/NwTas.slnx` — the NwTas TAS mod: plain C# core, its tests, and the MelonLoader mod adapter.
 - `src/NwTas.Mod/NwTasMod.cs` — MelonLoader entry point loaded by the game (MelonLoader 0.6.1, Unity 2020.3 Mono).
 

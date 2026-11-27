@@ -1,0 +1,239 @@
+# NwTas — a TAS tool for Neon White
+
+NwTas is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making tool-assisted speedruns (TASes) of Neon White. You write inputs in a plain text file, and the mod plays them back frame by frame, the same way every time. Saving the file restarts the level and jumps to the part you changed.
+
+**Features**
+- A locked, fixed timestep (60 frames per second of game time by default), so every replay comes out the same.
+- Slowdown: 1x, 0.5x, 0.25x and 0.1x.
+- Pause and frame advance. Hold the frame-advance key to keep stepping.
+- Re-recording. Edit the script in any text editor and save, and the level restarts, fast-forwards to the first change (or the last breakpoint) and pauses there.
+- Record your own play straight into the script. Recordings are always saved, and a backup is kept.
+- An importer for old [Neon-TAS](https://github.com/PandorasFox/Neon-TAS) `.TAS` files.
+- A HUD with position, velocity, horizontal and total speed, yaw/pitch, card/ammo, level timer and movement flags.
+- Fixes for things that would otherwise change between replays: balloon bobbing, sine-wave movers, hit-stop and the random seed.
+- Leaderboard safety through NeonLite's anticheat. While NwTas is installed, times and ghosts are never uploaded.
+
+---
+
+## Requirements
+
+| What | Version |
+|---|---|
+| Neon White (Steam, PC) | Tested on 1.0.2148.3946 |
+| [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) | **0.6.1**, the version modern Neon White mods use |
+| NeonLite | Required. NwTas refuses to run without it |
+
+NwTas registers with NeonLite's anticheat when the game starts. If NeonLite is missing or that registration fails, NwTas turns itself off. It never runs with leaderboard uploads enabled.
+
+---
+
+## Install
+
+### Option A: prebuilt DLLs
+
+1. Install MelonLoader 0.6.1 into Neon White, start the game once, and close it.
+2. Install NeonLite: `NeonLite.dll` goes in `Neon White\Mods\`.
+3. Copy the NwTas files:
+   - `NwTas.dll` to `Neon White\Mods\`
+   - `NwTas.Core.dll` to `Neon White\UserLibs\`
+4. Start the game. A red **TAS** watermark appears in the top-right corner. `MelonLoader\Latest.log` should contain:
+   ```
+   NeonLite anticheat registered: leaderboard and ghost uploads are blocked while NwTas is loaded.
+   ```
+
+### Option B: build from source
+
+You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.200 or newer, because the solution is a `.slnx`. You also need the .NET Framework 4.7.2 targeting pack, which Visual Studio installs, and the .NET 8 runtime to run the tests. Neon White must already have MelonLoader and NeonLite installed, because the mod compiles against the game's own DLLs.
+
+1. Tell the build where the game is. Copy the template:
+   ```powershell
+   Copy-Item src\NwTas.local.props.example src\NwTas.local.props
+   ```
+   Then open `src\NwTas.local.props` and set `NeonWhiteDir` to the folder that contains `Neon White.exe`, for example `C:\Program Files (x86)\Steam\steamapps\common\Neon White`. This file is gitignored, so your path stays on your machine.
+2. Build and test:
+   ```powershell
+   scripts\verify.bat
+   ```
+   Expected output ends with `Passed! ...` and `[verify] OK`.
+
+   With `NwTasDeploy` set to `true`, which is the default, the build copies `NwTas.dll` to `Mods\` and `NwTas.Core.dll` to `UserLibs\` for you. Close the game first: a running game locks the DLL and the copy is skipped with an `MSB3026` warning.
+
+---
+
+## Quick start
+
+1. Start a level.
+2. Press **F5**. The first time, this creates `Neon White\UserData\NwTas\main.nwtas` from a template.
+3. Open `main.nwtas` in any text editor and write some inputs:
+   ```
+   level TUT_MOVEMENT
+   timestep 60
+   seed 0
+   60 W            # hold forward for 1 second
+   1 W,J           # jump on this frame
+   59 W
+   ```
+4. Save the file. While you're in a level, saving restarts it and replays the script. Press **F5** at any time to replay from the start.
+5. When the script runs out, the game pauses with a big **PAUSED** banner and then hands control back to you.
+
+---
+
+## Hotkeys
+
+| Key | Action |
+|---|---|
+| **F1** | Pause / unpause |
+| **F2** | Frame advance. Pauses first if the game is running. **Hold** for half a second to keep advancing at the current speed until you let go |
+| **F3** | Slower: 1x, 0.5x, 0.25x, 0.1x |
+| **F4** | Faster |
+| **F5** | Reload the script, restart the level and play it. Fast-forwards to the last `***` breakpoint if there is one |
+| **F6** | Start / stop recording. See [Recording](#recording) |
+| **F7** | Show / hide the HUD panel |
+
+F5 and F6 also work on the game's **Esc pause menu** and on a level's **staging screen** ("Press Space to start"). You can turn this off; see [Settings](#settings).
+
+Slowdown never changes the physics. Every frame still advances exactly one timestep of game time; the mod just shows fewer frames per real second. A run at 0.1x plays out exactly like the same run at 1x.
+
+---
+
+## Script format (`.nwtas`)
+
+One statement per line. `#` starts a comment, either on its own line or after any statement.
+
+### Header (optional)
+
+```
+level     TUT_MOVEMENT   # level ID; F5 loads this level if you're in a different one
+timestep  60             # simulated frames per second of game time (10-1000)
+seed      12345          # random seed used for every replay
+rerecords 0              # counted and updated by the mod
+```
+
+### Input lines
+
+```
+<frames> [keys] [mv=x,y] [yaw pitch]
+```
+
+| Part | Meaning |
+|---|---|
+| `frames` | How many frames to hold this input, 1 or more |
+| `keys` | Comma-separated, no spaces: `W A S D` move, `J` jump, `F` fire card, `Q` discard, `E` swap card, `R` restart |
+| `mv=x,y` | Analog movement instead of WASD. `x` is strafe and `y` is forward, each from -1 to 1 |
+| `yaw pitch` | Absolute aim in degrees. It snaps the camera on the first frame of this line. The mouse is ignored during playback, so the aim then stays until the next line with a yaw/pitch, or until the game itself turns you (some discard abilities, teleports) |
+
+A button held across two lines stays held. To press it again, release it for at least one frame in between.
+
+```
+30 W                 # hold forward for 30 frames
+1  W,J               # jump
+12 W,D  95.5 -10     # forward + right, and snap aim to yaw 95.5, pitch -10
+1  W,F               # fire card
+8  mv=0.7,1          # analog: mostly forward, some right
+***                  # breakpoint
+40 W,Q               # discard while holding forward
+```
+
+### Breakpoints: `***`
+
+When the mod replays a script after you save it, or when you press F5, it fast-forwards at full speed to the **last** `***` and pauses there. Put one just before the part you're working on, so you don't have to watch the whole run every time.
+
+If the file has a mistake, the mod keeps the last good version loaded. The HUD shows the error with its line number.
+
+---
+
+## Re-recording workflow
+
+1. Get to the part you're working on, put a `***` just before it, and save.
+2. Change a line and save again. The mod then:
+   - adds 1 to the re-record count and writes it back to the `rerecords` line,
+   - restarts the level and fast-forwards to the last breakpoint, or to the first changed frame if there's no breakpoint,
+   - pauses there.
+3. Step through with **F2**, or play it at slowdown with **F1**.
+4. Repeat.
+
+Every replay resets the random seed and the mod's level clock, so the same file always produces the same run. At the end of a script, `MelonLoader\Latest.log` gets an `End of script at frame N: pos (...) vel (...)` line. Comparing it between two replays is a quick way to check for desyncs.
+
+---
+
+## Recording
+
+Press **F6** to turn your own play into script lines:
+
+| When you press F6 | What happens |
+|---|---|
+| Playing normally (no TAS running), or on the Esc / staging menu | The level restarts and records from frame 0, using the script's `seed` / `timestep` / `level` |
+| Paused anywhere, including in the middle of a script | Recording starts at the current frame. The script is cut there and your recording is added after it, so you can take over a run from any point |
+| While recording | Stops and saves |
+
+- Finishing the level, dying, or pressing F5 while recording also saves, so a recording is never lost.
+- If a recording replaces existing inputs, the previous file is saved first as `main.nwtas.bak`.
+- While paused you can hold keys and press F2 to record exactly one frame at a time.
+- Quick taps at slowdown are still recorded: a key that was down at any point during a frame counts for that frame.
+- The HUD shows `REC <n>f` while recording.
+
+---
+
+## Importing Neon-TAS files
+
+1. Put `.TAS` files from PandorasFox/Neon-TAS into `Neon White\UserData\NwTas\import\`.
+2. Start the game. Each file is converted to `<name>.nwtas` in `UserData\NwTas\`. An existing `.nwtas` is never overwritten, and the log says how many frames were converted.
+3. To play one, set `scriptPath` to it (see [Settings](#settings)), or copy its contents into `main.nwtas`.
+
+---
+
+## Settings
+
+All settings are in `Neon White\UserData\MelonPreferences.cfg`, in the `[NwTas]` section. The file is created the first time the game runs with the mod. Edit it while the game is closed.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `scriptPath` | `NwTas/main.nwtas` | Script file, relative to `UserData\` (an absolute path also works) |
+| `pauseKey`, `frameAdvanceKey`, `slowerKey`, `fasterKey`, `playKey`, `recordKey`, `hudKey` | F1-F7 | Hotkeys, using Unity Input System key names such as `F8`, `Backquote`, `Numpad0` |
+| `frameAdvanceHoldDelay` | `0.5` | Seconds to hold frame advance before it starts repeating |
+| `pauseAtScriptEnd` | `true` | `false` keeps the game running when the script ends instead of pausing |
+| `showPausedBanner` | `true` | The big PAUSED text while the TAS is paused |
+| `keepScriptLookOnEnd` | `true` | `false` puts your aim back where it was at level start when the script ends |
+| `writeRerecordsToFile` | `true` | Update the script's `rerecords` line after each re-record |
+| `replayFromMenus` | `true` | Allow F5 on the Esc pause menu and staging screen |
+| `recordFromMenus` | `true` | Allow F6 on the Esc pause menu and staging screen. Turn this off if you're worried about overwriting a run by accident |
+
+---
+
+## HUD
+
+The top-left panel shows:
+
+- **TAS state:** mode, frame number since level start, script length and current line, speed and timestep, re-records and seed.
+- **Movement:** position XYZ (Y is up), velocity XYZ, horizontal (XZ) speed, total speed, yaw and pitch. The velocity is the player's real velocity, the same value NeonLite's speedometer uses.
+- **Combat:** current card and ammo, fireball/boost state, level timer.
+- **Flags:** grounded, coyote time (with its timer), dashing, stomping, movement mode.
+
+---
+
+## Leaderboards
+
+Never submit TAS runs. NwTas uses NeonLite's anticheat for this: while NwTas is loaded, leaderboard and ghost uploads are blocked, and the bottom-left corner shows `ANTICHEAT ACTIVE`. To play for real times again, remove `NwTas.dll` from `Mods\` and restart the game.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| No TAS watermark, and the log says NwTas is **DISABLED** | NeonLite is missing or failed to load. Install it in `Mods\` |
+| Build error `NeonWhiteDir is not set or wrong` | Create `src\NwTas.local.props` as described in [Build from source](#option-b-build-from-source) |
+| Build warning `MSB3026 ... Could not copy` | The game is running and has the DLL open. Close it and build again |
+| HUD shows a parse error | Fix the line it names. The previous version of the script keeps playing until you do |
+| Replays drift apart | Check that both replays started with F5 or a save, not by entering the level by hand, and compare the `End of script` lines in the log. Report the level and the script if they differ |
+
+---
+
+## Project layout (for contributors)
+
+- `src/NwTas.Core/` holds the game-independent logic: script parser and writer, timeline, playback state machine, importer. It has no Unity dependency.
+- `src/NwTas.Core.Tests/` has the xUnit tests for the core (`dotnet test`).
+- `src/NwTas.Mod/` is the MelonLoader mod, a thin layer of Harmony patches, HUD, timing and file handling.
+- `scripts/verify.bat` builds everything and runs the tests. It exits with code 0 when the build and all tests pass.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for a one-line description of every file.
