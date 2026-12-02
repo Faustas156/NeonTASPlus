@@ -80,6 +80,13 @@ namespace NwTas.Mod
             if (c.Mode == TasMode.FastForward && c.SyncTarget is int target)
                 sb.Append("Fast-forward to frame ").Append(target).Append('\n');
 
+            if (c.HasScript && c.Timeline.PauseFrames.Count > 0)
+            {
+                sb.Append("Pause markers: ").Append(c.Timeline.PauseFrames.Count);
+                if (c.Timeline.NextPauseFrame(c.Frame) is int nextPause) sb.Append(", next at frame ").Append(nextPause);
+                sb.Append('\n');
+            }
+
             string? levelWanted = c.Timeline.Header.Level;
             string? levelNow = CurrentLevelId();
             if (c.HasScript && levelWanted != null && levelNow != null && levelWanted != levelNow)

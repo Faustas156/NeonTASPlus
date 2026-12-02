@@ -112,14 +112,15 @@ rerecords 0              # counted and updated by the mod
 ### Input lines
 
 ```
-<frames> [keys] [mv=x,y] [yaw pitch]
+<frames> [keys] [mv=x,y | dir=deg[,mag]] [yaw pitch]
 ```
 
 | Part | Meaning |
 |---|---|
 | `frames` | How many frames to hold this input, 1 or more |
 | `keys` | Comma-separated, no spaces: `W A S D` move, `J` jump, `F` fire card, `Q` discard, `E` swap card, `R` restart |
-| `mv=x,y` | Analog movement instead of WASD. `x` is strafe and `y` is forward, each from -1 to 1 |
+| `mv=x,y` | Analog movement instead of WASD. `x` is strafe and `y` is forward, each from -1 to 1. Relative to where you look |
+| `dir=deg[,mag]` | Move toward a **world** heading, whatever the camera does. `deg` uses the same degrees as yaw, so `dir=90` with yaw 90 is straight ahead and with yaw 0 is a strafe to the right. `mag` (0 to 1, default 1) scales the speed. Can't be combined with `mv=` or `W A S D` |
 | `yaw pitch` | Absolute aim in degrees. It snaps the camera on the first frame of this line. The mouse is ignored during playback, so the aim then stays until the next line with a yaw/pitch, or until the game itself turns you (some discard abilities, teleports) |
 
 A button held across two lines stays held. To press it again, release it for at least one frame in between.
@@ -130,13 +131,21 @@ A button held across two lines stays held. To press it again, release it for at 
 12 W,D  95.5 -10     # forward + right, and snap aim to yaw 95.5, pitch -10
 1  W,F               # fire card
 8  mv=0.7,1          # analog: mostly forward, some right
+30 dir=135 J         # walk toward world heading 135, however the camera is turned
 ***                  # breakpoint
 40 W,Q               # discard while holding forward
+pause                # stop here on every replay
 ```
+
+Two movement keys at once (`W,D`) give the same 0.7071-per-axis move a keyboard gives, and F6 writes keyboard diagonals as `W,D`, not `mv=0.707107,0.707107`. Hand-written `W,D` lines and imported Neon-TAS files that used `W,D` now play that diagonal too; if an old script drifts, replay it and check the `End of script` log line.
 
 ### Breakpoints: `***`
 
 When the mod replays a script after you save it, or when you press F5, it fast-forwards at full speed to the **last** `***` and pauses there. Put one just before the part you're working on, so you don't have to watch the whole run every time.
+
+### Pause markers: `pause`
+
+A line that just says `pause` stops **every** replay at that point, including the full-speed fast-forward to a `***`, so you can have as many stops as you like. Press **F1** to continue. By default it then keeps fast-forwarding to the next `pause` or the last `***`; set `resumeAfterPause` to `speed` to continue at your chosen speed (1x, 0.5x, ...) instead. A `pause` as the last thing in the file is just the end of the script. Adding or moving a `pause`/`***` doesn't restart the level by itself; press **F5** to apply it.
 
 If the file has a mistake, the mod keeps the last good version loaded. The HUD shows the error with its line number.
 
@@ -168,7 +177,8 @@ Press **F6** to turn your own play into script lines:
 
 - Finishing the level, dying, or pressing F5 while recording also saves, so a recording is never lost.
 - If a recording replaces existing inputs, the previous file is saved first as `main.nwtas.bak`.
-- While paused you can hold keys and press F2 to record exactly one frame at a time.
+- While paused you can hold keys and press F2 to record exactly one frame at a time. In that state the **mouse aims** too, so you can set the camera and press F2 to record that frame's aim. The script is cut at that frame, like any recording that starts mid-script (the old file is kept as `.bak`). A plain pause (no recording) still freezes the aim, because the aim is part of the simulation.
+- While recording, the game gets the same one-value-per-frame buttons that are written to the file. Tapping fire/discard again inside a single slow-motion frame therefore counts as one hold in both the game and the replay, so the recording replays as played. Look and card swapping stay live. When a recording stops the log gets a `Recording ended at frame N: pos ... vel ...` line to compare with the replay's `End of script` line.
 - Quick taps at slowdown are still recorded: a key that was down at any point during a frame counts for that frame.
 - The HUD shows `REC <n>f` while recording.
 
@@ -191,6 +201,8 @@ All settings are in `Neon White\UserData\MelonPreferences.cfg`, in the `[NwTas]`
 | `scriptPath` | `NwTas/main.nwtas` | Script file, relative to `UserData\` (an absolute path also works) |
 | `pauseKey`, `frameAdvanceKey`, `slowerKey`, `fasterKey`, `playKey`, `recordKey`, `hudKey` | F1-F7 | Hotkeys, using Unity Input System key names such as `F8`, `Backquote`, `Numpad0` |
 | `frameAdvanceHoldDelay` | `0.5` | Seconds to hold frame advance before it starts repeating |
+| `resumeAfterPause` | `fastforward` | After a `pause` marker stopped a fast-forward: `fastforward` keeps fast-forwarding, `speed` continues at the chosen speed |
+| `pausedAimSpeed` | `1` | Multiplier on mouse speed while aiming in a paused recording; raise it if the camera feels slow |
 | `pauseAtScriptEnd` | `true` | `false` keeps the game running when the script ends instead of pausing |
 | `showPausedBanner` | `true` | The big PAUSED text while the TAS is paused |
 | `keepScriptLookOnEnd` | `true` | `false` puts your aim back where it was at level start when the script ends |

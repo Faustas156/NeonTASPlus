@@ -26,7 +26,8 @@ namespace NwTas.Core.Script
     /// <summary>One parsed input line: <c>count [keys] [mv=x,y] [yaw pitch]</c>.</summary>
     public sealed class InputLine
     {
-        public InputLine(int lineNumber, int count, TasButtons buttons, float? analogX, float? analogY, float? yaw, float? pitch)
+        public InputLine(int lineNumber, int count, TasButtons buttons, float? analogX, float? analogY, float? yaw, float? pitch,
+            float? headingDeg = null, float headingMag = 1f)
         {
             LineNumber = lineNumber;
             Count = count;
@@ -35,7 +36,13 @@ namespace NwTas.Core.Script
             AnalogY = analogY;
             Yaw = yaw;
             Pitch = pitch;
+            HeadingDeg = headingDeg;
+            HeadingMag = headingMag;
         }
+
+        /// <summary>World-space move heading from <c>dir=deg[,mag]</c>, or null.</summary>
+        public float? HeadingDeg { get; }
+        public float HeadingMag { get; }
 
         /// <summary>1-based line number in the source text.</summary>
         public int LineNumber { get; }
@@ -66,18 +73,23 @@ namespace NwTas.Core.Script
     /// <summary>Parsed script: header, input lines in order, and breakpoints (as frame indices).</summary>
     public sealed class TasScript
     {
-        public TasScript(ScriptHeader header, IReadOnlyList<InputLine> lines, IReadOnlyList<int> breakpointFrames)
+        public TasScript(ScriptHeader header, IReadOnlyList<InputLine> lines, IReadOnlyList<int> breakpointFrames,
+            IReadOnlyList<int>? pauseFrames = null)
         {
             Header = header;
             Lines = lines;
             BreakpointFrames = breakpointFrames;
+            PauseFrames = pauseFrames ?? System.Array.Empty<int>();
         }
 
         public ScriptHeader Header { get; }
         public IReadOnlyList<InputLine> Lines { get; }
 
-        /// <summary>Frame index a <c>***</c> line sits before (playback pauses with this many frames done).</summary>
+        /// <summary>Frame index a <c>***</c> line sits before (the sync target: fast-forward stops with this many frames done).</summary>
         public IReadOnlyList<int> BreakpointFrames { get; }
+
+        /// <summary>Frame index each <c>pause</c> line sits before: every replay stops there, fast-forward included. Ascending, no duplicates.</summary>
+        public IReadOnlyList<int> PauseFrames { get; }
     }
 
     public sealed class ParseResult

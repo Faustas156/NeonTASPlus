@@ -75,6 +75,7 @@ namespace NwTas.Core.Playback
         private int _recordStart;
         private bool _recordFromStart;
         private bool _endPause;
+        private bool _markerPause;
 
         public Timeline Timeline { get; private set; } = Timeline.Empty;
         public bool HasScript { get; private set; }
@@ -93,8 +94,23 @@ namespace NwTas.Core.Playback
         /// </summary>
         public bool PauseAtScriptEnd { get; set; } = true;
 
+        /// <summary>
+        /// What continuing does after a <c>pause</c> marker stopped a fast-forward. true (default): keep fast-forwarding
+        /// to the next marker or the sync target. false: play at the chosen speed from there (the sync target is dropped).
+        /// </summary>
+        public bool ResumeFastForwardAfterPause { get; set; } = true;
+
         /// <summary>True while paused because the script just finished (cleared by unpause, advance or restart).</summary>
         public bool PausedAtScriptEnd => _endPause && Mode == TasMode.Paused;
+
+        /// <summary>
+        /// True while paused with a recording running (F6 pressed while paused): the mouse may move the aim so F2 can
+        /// record it. Everywhere else a pause keeps the aim frozen, because the aim is simulation state.
+        /// </summary>
+        public bool AimWhilePaused => Mode == TasMode.Paused && _resumeMode == TasMode.Recording;
+
+        /// <summary>True while paused on a <c>pause</c> marker (cleared by unpause, advance or restart).</summary>
+        public bool PausedAtMarker => _markerPause && Mode == TasMode.Paused;
 
         /// <summary>Mode that unpausing returns to.</summary>
         public TasMode ResumeMode => _resumeMode;
@@ -139,6 +155,7 @@ namespace NwTas.Core.Playback
             _syncTarget = targetFrame.HasValue ? Math.Max(0, targetFrame.Value) : (int?)null;
             _advanceRequested = false;
             _endPause = false;
+            _markerPause = false;
             Mode = TasMode.Syncing;
         }
 
@@ -156,6 +173,7 @@ namespace NwTas.Core.Playback
             _syncTarget = null;
             _advanceRequested = false;
             _endPause = false;
+            _markerPause = false;
             Mode = TasMode.Syncing;
         }
 
@@ -176,6 +194,7 @@ namespace NwTas.Core.Playback
             Frame = 0;
             _advanceRequested = false;
             _endPause = false;
+            _markerPause = false;
             switch (Mode)
             {
                 case TasMode.Syncing when _recordFromStart:
@@ -204,6 +223,10 @@ namespace NwTas.Core.Playback
                     _resumeMode = TasMode.Live;
                     break;
             }
+
+            // A marker before the very first frame stops the replay before it simulates anything.
+            if ((Mode == TasMode.FastForward || Mode == TasMode.Playing) && Timeline.IsPauseFrame(0))
+                PauseAtMarker(Mode);
         }
 
         public FrameStep Begin()
@@ -251,9 +274,14 @@ namespace NwTas.Core.Playback
                         _endPause = true;
                     }
                     else if (_syncTarget is int target && Frame >= target) Pause(TasMode.Playing);
+                    else if (Timeline.IsPauseFrame(Frame)) PauseAtMarker(TasMode.FastForward);
                     break;
                 case TasMode.Playing:
-                    if (Frame < Timeline.Count) break;
+                    if (Frame < Timeline.Count)
+                    {
+                        if (Timeline.IsPauseFrame(Frame)) PauseAtMarker(TasMode.Playing);
+                        break;
+                    }
                     if (PauseAtScriptEnd)
                     {
                         Pause(TasMode.Live);
@@ -265,7 +293,7 @@ namespace NwTas.Core.Playback
                     }
                     break;
                 case TasMode.Paused:
-                    if (_resumeMode == TasMode.Playing && Frame >= Timeline.Count) _resumeMode = TasMode.Live;
+                    if (ReplaysScript(_resumeMode) && Frame >= Timeline.Count) _resumeMode = TasMode.Live;
                     break;
             }
         }
@@ -275,6 +303,7 @@ namespace NwTas.Core.Playback
             if (Mode == TasMode.Paused)
             {
                 _endPause = false;
+                _markerPause = false;
                 Mode = _resumeMode;
                 return;
             }
@@ -290,6 +319,7 @@ namespace NwTas.Core.Playback
             {
                 _advanceRequested = true;
                 _endPause = false;
+                _markerPause = false;
             }
             else TogglePause();
         }
@@ -346,8 +376,23 @@ namespace NwTas.Core.Playback
             Mode = TasMode.Paused;
         }
 
+        /// <summary>Stop on a <c>pause</c> marker. A fast-forward resumes as one unless the pref says play at speed.</summary>
+        private void PauseAtMarker(TasMode runningMode)
+        {
+            TasMode resume = runningMode;
+            if (runningMode == TasMode.FastForward && !ResumeFastForwardAfterPause)
+            {
+                resume = TasMode.Playing;
+                _syncTarget = null;
+            }
+            Pause(resume);
+            _markerPause = true;
+        }
+
+        private static bool ReplaysScript(TasMode m) => m == TasMode.Playing || m == TasMode.FastForward;
+
         private InputSource PausedSource() =>
-            _resumeMode == TasMode.Playing && Frame < Timeline.Count ? InputSource.Script : InputSource.Live;
+            ReplaysScript(_resumeMode) && Frame < Timeline.Count ? InputSource.Script : InputSource.Live;
 
         private int? LastBreakpoint()
         {

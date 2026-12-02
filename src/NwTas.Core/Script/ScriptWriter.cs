@@ -52,6 +52,12 @@ namespace NwTas.Core.Script
                 if (f.AnalogX.HasValue && f.AnalogY.HasValue)
                     sb.Append(" mv=").Append(Num(f.AnalogX.Value)).Append(',').Append(Num(f.AnalogY.Value));
 
+                if (f.HeadingDeg.HasValue)
+                {
+                    sb.Append(" dir=").Append(Num(f.HeadingDeg.Value));
+                    if (f.HeadingMag != 1f) sb.Append(',').Append(Num(f.HeadingMag));
+                }
+
                 if (f.HasLook && (look == null || look.Value.Yaw != f.Yaw || look.Value.Pitch != f.Pitch))
                 {
                     sb.Append(' ').Append(Num(f.Yaw)).Append(' ').Append(Num(f.Pitch));

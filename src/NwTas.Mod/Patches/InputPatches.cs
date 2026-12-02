@@ -26,27 +26,41 @@ namespace NwTas.Mod.Patches
         [HarmonyPrefix]
         [HarmonyPatch(nameof(GameInput.GetButton))]
         private static bool GetButton(GameInput.GameActions __0, GameInput.InputType __1, ref bool __result) =>
-            !TryButton(__0, __1, TasInput.Feed.Frame.Buttons, ref __result);
+            !TryButton(__0, __1, Edge.Held, ref __result);
 
         [HarmonyPrefix]
         [HarmonyPatch(nameof(GameInput.GetButtonDown))]
         private static bool GetButtonDown(GameInput.GameActions __0, GameInput.InputType __1, ref bool __result) =>
-            !TryButton(__0, __1, TasInput.Feed.Pressed, ref __result);
+            !TryButton(__0, __1, Edge.Pressed, ref __result);
 
         [HarmonyPrefix]
         [HarmonyPatch(nameof(GameInput.GetButtonUp))]
         private static bool GetButtonUp(GameInput.GameActions __0, GameInput.InputType __1, ref bool __result) =>
-            !TryButton(__0, __1, TasInput.Feed.Released, ref __result);
+            !TryButton(__0, __1, Edge.Released, ref __result);
+
+        // Chosen inside TryButton, after a recorded frame has been sampled, so the feed fields are current.
+        private enum Edge { Held, Pressed, Released }
 
         /// <summary>Returns true if it answered (caller skips the original).</summary>
         private static bool TryAxis(GameInput.GameActions action, GameInput.InputType type, ref float result)
         {
-            if (!TasInput.Inject || type != GameInput.InputType.Game) return false;
+            if (type != GameInput.InputType.Game) return false;
+            TasInput.EnsureCaptured();
+            bool capture = TasInput.CaptureActive;
+            if (!TasInput.Inject && !capture) return false;
+            // While recording only movement is quantized; look (the mouse) and card swapping stay live.
+            if (capture && action != GameInput.GameActions.MoveHorizontal && action != GameInput.GameActions.MoveVertical) return false;
             InputFrame f = TasInput.Feed.Frame;
             switch (action)
             {
-                case GameInput.GameActions.MoveHorizontal: result = f.MoveX; return true;
-                case GameInput.GameActions.MoveVertical: result = f.MoveY; return true;
+                case GameInput.GameActions.MoveHorizontal:
+                    f.ResolveMove(TasInput.Feed.AimYaw, out float mx, out _);
+                    result = mx;
+                    return true;
+                case GameInput.GameActions.MoveVertical:
+                    f.ResolveMove(TasInput.Feed.AimYaw, out _, out float my);
+                    result = my;
+                    return true;
                 case GameInput.GameActions.SwapCard: result = f.Has(TasButtons.Swap) ? 1f : 0f; return true;
                 // Look is applied as absolute yaw/pitch in LookPatches; the mouse must not add to it.
                 case GameInput.GameActions.LookHorizontal:
@@ -55,20 +69,26 @@ namespace NwTas.Mod.Patches
             }
         }
 
-        private static bool TryButton(GameInput.GameActions action, GameInput.InputType type, TasButtons source, ref bool result)
+        private static bool TryButton(GameInput.GameActions action, GameInput.InputType type, Edge edge, ref bool result)
         {
-            if (!TasInput.Inject || type != GameInput.InputType.Game) return false;
+            if (type != GameInput.InputType.Game) return false;
+            TasInput.EnsureCaptured();
+            bool capture = TasInput.CaptureActive;
+            if (!TasInput.Inject && !capture) return false;
             TasButtons b;
             switch (action)
             {
                 case GameInput.GameActions.Jump: b = TasButtons.Jump; break;
                 case GameInput.GameActions.FireCard: b = TasButtons.Fire; break;
                 case GameInput.GameActions.FireCardAlt: b = TasButtons.Discard; break;
-                case GameInput.GameActions.SwapCard: b = TasButtons.Swap; break;
-                case GameInput.GameActions.Restart: b = TasButtons.Restart; break;
-                case GameInput.GameActions.AutoAim: result = false; return true; // aim assist would bend scripted look
+                // Swap, restart and aim assist stay live while recording; the script replays the same way for them as before.
+                case GameInput.GameActions.SwapCard when !capture: b = TasButtons.Swap; break;
+                case GameInput.GameActions.Restart when !capture: b = TasButtons.Restart; break;
+                case GameInput.GameActions.AutoAim when !capture: result = false; return true; // aim assist would bend scripted look
                 default: return false;
             }
+            InputFeed feed = TasInput.Feed;
+            TasButtons source = edge == Edge.Held ? feed.Frame.Buttons : edge == Edge.Pressed ? feed.Pressed : feed.Released;
             result = (source & b) != 0;
             return true;
         }

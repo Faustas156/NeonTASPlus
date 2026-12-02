@@ -6,7 +6,7 @@ using NwTas.Core.Script;
 using NwTas.Mod.Patches;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(NwTas.Mod.NwTasMod), "NwTas", "0.2.0", "NwTas")]
+[assembly: MelonInfo(typeof(NwTas.Mod.NwTasMod), "NwTas", "0.3.0", "NwTas")]
 [assembly: MelonGame("Little Flag Software, LLC", "Neon White")]
 // NeonLite's anticheat is our only leaderboard/ghost upload blocker, so it is a hard requirement:
 // MelonLoader refuses to load NwTas when NeonLite is missing.
@@ -41,12 +41,16 @@ namespace NwTas.Mod
         private readonly FileStore _files = new FileStore();
         private MelonPreferences_Entry<bool> _writeRerecords = null!;
         private MelonPreferences_Entry<bool> _pauseAtEnd = null!;
+        private MelonPreferences_Entry<string> _resumeAfterPause = null!;
+        private MelonPreferences_Entry<float> _pausedAimSpeed = null!;
         private MelonPreferences_Entry<bool> _pausedBanner = null!;
         private PausedBanner _banner = null!;
         private MelonPreferences_Entry<bool> _replayFromMenus = null!;
         private MelonPreferences_Entry<bool> _recordFromMenus = null!;
         private string? _bannerHint;
         private bool _bannerHintEnd;
+        private bool _bannerHintMarker;
+        private bool _bannerHintAim;
         private bool _enabled;
         private bool _wasInLevel;
         private bool _restartIssued;
@@ -61,6 +65,11 @@ namespace NwTas.Mod
                 "Write rerecords to file", "Update the 'rerecords' header line in the script after each rerecord.");
             _pauseAtEnd = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("pauseAtScriptEnd", true,
                 "Pause when the script ends", "true: freeze on the last script frame and show PAUSED. false: keep the game running and hand control back.");
+            _resumeAfterPause = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("resumeAfterPause", "fastforward",
+                "After a 'pause' marker", "fastforward: continuing after a pause marker keeps fast-forwarding to the next marker or the last ***. " +
+                "speed: continue at the chosen speed (1x, 0.5x, ...) from the marker.");
+            _pausedAimSpeed = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("pausedAimSpeed", 1f,
+                "Paused aim speed", "Multiplier on mouse movement while aiming in a paused recording (1 = the game's own speed for the script's timestep). Raise it if the camera feels slow.");
             _pausedBanner = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("showPausedBanner", true,
                 "Show PAUSED while TAS-paused", "Big PAUSED text (the game's own font) in the middle of the screen whenever the TAS is paused.");
             _banner = new PausedBanner(LoggerInstance);
@@ -84,6 +93,7 @@ namespace NwTas.Mod
             LoggerInstance.Msg("NeonLite anticheat registered: leaderboard and ghost uploads are blocked while NwTas is loaded.");
             HarmonyInstance.PatchAll(typeof(NwTasMod).Assembly);
             _enabled = true;
+            TasInput.Capturer = _capture;
             TasInput.Enabled = true;
             LoggerInstance.Msg("Script file: " + _script.FullPath);
             string? scriptsDir = System.IO.Path.GetDirectoryName(_script.FullPath);
@@ -108,9 +118,27 @@ namespace NwTas.Mod
             TasMode modeBefore = Controller.Mode;
             bool simulated = Current.Simulate && Time.deltaTime > 0f;
             InputFrame live = default;
-            // Sample real input while recording; skip TAS-frozen frames so keys pressed while planning a
-            // frame-advance don't leak into the next recorded frame.
-            if (Controller.IsRecording && Current.Simulate) live = _capture.Sample(simulated);
+            // While recording, the game was fed this frame's quantized input (InputFeed.Capture); close it out and
+            // record exactly that. Skip TAS-frozen frames so keys pressed while planning a frame-advance don't
+            // leak into the next recorded frame.
+            if (Controller.IsRecording && Current.Simulate)
+            {
+                try
+                {
+                    TasInput.EnsureCaptured();
+                    live = _capture.Complete(simulated);
+                }
+                catch (Exception e)
+                {
+                    // Whatever went wrong reading the controls must not stop the frame counter and the timing below:
+                    // a skipped Controller.End desyncs the recording from the game.
+                    if (!_captureErrorLogged)
+                    {
+                        _captureErrorLogged = true;
+                        LoggerInstance.Error("Could not sample the controls for this recorded frame (frame recorded as no input).", e);
+                    }
+                }
+            }
             if (simulated)
             {
                 Controller.End(live);
@@ -137,6 +165,7 @@ namespace NwTas.Mod
             }
 
             Controller.PauseAtScriptEnd = _pauseAtEnd.Value; // re-read so editing the cfg takes effect live
+            Controller.ResumeFastForwardAfterPause = ResumeFastForward();
             HandleKeys(inLevel);
             _bannerHint = BannerHint(inLevel);
             _banner.Update(_bannerHint);
@@ -151,9 +180,30 @@ namespace NwTas.Mod
             Determinism.Seed = Controller.Timeline.Header.Seed ?? 0;
 
             Current = Controller.Begin();
-            TasInput.Feed.Prepare(Current, Controller.Timeline);
+            TasInput.Feed.Prepare(Current, Controller.Timeline, RecordingCapture.TryReadAim(out float aimYaw, out _) ? aimYaw : 0f);
+            TasInput.AimWhilePaused = Controller.AimWhilePaused;
+            TasInput.AimSeconds = SpeedMath.FrameSeconds(Controller.Timeline.Header.Timestep);
+            TasInput.AimSpeed = Mathf.Clamp(_pausedAimSpeed.Value, 0.05f, 20f);
+            _capture.BeginRender();
+            if (Controller.IsRecording && Current.Simulate) TasInput.Feed.BeginCapture(Current.Frame, _capture.Previous);
             _look.Update(Current);
             _time.Apply(Controller.Mode, Current.Simulate, Controller.Timeline.Header.Timestep, Controller.Speed);
+        }
+
+        private bool _warnedResumePref;
+        private bool _captureErrorLogged;
+
+        /// <summary>The resumeAfterPause pref as a flag; an unknown value warns once and keeps the default.</summary>
+        private bool ResumeFastForward()
+        {
+            string v = (_resumeAfterPause.Value ?? "").Trim().ToLowerInvariant();
+            if (v == "speed") return false;
+            if (v != "fastforward" && !_warnedResumePref)
+            {
+                _warnedResumePref = true;
+                LoggerInstance.Warning($"resumeAfterPause must be 'fastforward' or 'speed' (got '{_resumeAfterPause.Value}'); using fastforward.");
+            }
+            return true;
         }
 
         private void OnLevelStarted()
@@ -210,7 +260,7 @@ namespace NwTas.Mod
         }
 
         /// <summary>One log line per finished playback, so two runs can be compared for desyncs.</summary>
-        private void LogEndOfScript()
+        private void LogEndOfScript(string label = "End of script")
         {
             FirstPersonDrifter d = RM.drifter;
             if (d == null) return;
@@ -218,7 +268,7 @@ namespace NwTas.Mod
             Vector3 v = d.Motor.BaseVelocity;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             LoggerInstance.Msg(string.Format(inv,
-                "End of script at frame {0}: pos ({1:R}, {2:R}, {3:R}) vel ({4:R}, {5:R}, {6:R}) timer {7} us",
+                label + " at frame {0}: pos ({1:R}, {2:R}, {3:R}) vel ({4:R}, {5:R}, {6:R}) timer {7} us",
                 Controller.Frame, p.x, p.y, p.z, v.x, v.y, v.z,
                 Singleton<Game>.Instance != null ? Singleton<Game>.Instance.GetCurrentLevelTimerMicroseconds() : -1));
         }
@@ -234,12 +284,17 @@ namespace NwTas.Mod
         {
             if (!inLevel || !_pausedBanner.Value || Controller.Mode != TasMode.Paused) return null;
             bool end = Controller.PausedAtScriptEnd;
-            if (_bannerHint != null && end == _bannerHintEnd) return _bannerHint; // no per-frame string building
+            bool marker = Controller.PausedAtMarker;
+            bool aim = Controller.AimWhilePaused;
+            if (_bannerHint != null && end == _bannerHintEnd && marker == _bannerHintMarker && aim == _bannerHintAim) return _bannerHint; // no per-frame string building
             _bannerHintEnd = end;
+            _bannerHintMarker = marker;
+            _bannerHintAim = aim;
             string pause = _keys.Pause.Value, adv = _keys.FrameAdvance.Value;
-            return end
-                ? $"END OF SCRIPT\n{pause} CONTINUE  |  {adv} ADVANCE  |  {_keys.Play.Value} REPLAY"
-                : $"{pause} RESUME  |  {adv} ADVANCE (HOLD TO KEEP GOING)";
+            if (aim) return $"RECORDING: MOUSE AIMS\n{adv} RECORD FRAME  |  {_keys.Record.Value} STOP";
+            if (end) return $"END OF SCRIPT\n{pause} CONTINUE  |  {adv} ADVANCE  |  {_keys.Play.Value} REPLAY";
+            if (marker) return $"PAUSE MARKER\n{pause} CONTINUE  |  {adv} ADVANCE  |  {_keys.Play.Value} REPLAY";
+            return $"{pause} RESUME  |  {adv} ADVANCE (HOLD TO KEEP GOING)";
         }
 
         private void HandleKeys(bool inLevel)
@@ -284,7 +339,11 @@ namespace NwTas.Mod
                 return;
             }
 
-            _capture.Reset();
+            // The first recorded frame's presses are judged against the script frame before it, as the replay will.
+            Timeline recTl = Controller.Timeline;
+            int recAt = Controller.Frame;
+            bool midScript = Controller.Mode == TasMode.Live || Controller.Mode == TasMode.Paused;
+            _capture.Reset(midScript && recAt > 0 && recAt <= recTl.Count ? recTl[recAt - 1].Buttons : TasButtons.None);
             if (Controller.StartRecording())
             {
                 LoggerInstance.Msg($"Recording from frame {Controller.Frame}.");
@@ -316,6 +375,8 @@ namespace NwTas.Mod
         {
             Recording? rec = Controller.StopRecording();
             if (rec == null) return;
+            // Same line the replay logs at its end, so a recording and its F5 replay can be compared for desyncs.
+            if (rec.Frames.Count > 0 && RM.drifter != null) LogEndOfScript("Recording ended");
             if (rec.Frames.Count == 0)
             {
                 LoggerInstance.Msg("Recording stopped with no frames; script unchanged.");

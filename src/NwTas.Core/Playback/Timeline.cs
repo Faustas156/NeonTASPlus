@@ -14,13 +14,37 @@ namespace NwTas.Core.Playback
         private readonly int[] _frameToLine;
         private readonly bool[] _lookSet;
 
-        private Timeline(ScriptHeader header, InputFrame[] frames, int[] frameToLine, bool[] lookSet, IReadOnlyList<int> breakpoints)
+        private Timeline(ScriptHeader header, InputFrame[] frames, int[] frameToLine, bool[] lookSet,
+            IReadOnlyList<int> breakpoints, IReadOnlyList<int> pauses)
         {
             Header = header;
             _frames = frames;
             _frameToLine = frameToLine;
             _lookSet = lookSet;
             BreakpointFrames = breakpoints;
+            PauseFrames = pauses;
+        }
+
+        /// <summary>Frames (ascending) where every replay stops, fast-forward included: one entry per <c>pause</c> line.</summary>
+        public IReadOnlyList<int> PauseFrames { get; }
+
+        /// <summary>First <c>pause</c> marker frame strictly after <paramref name="frame"/>, or null if none is left.</summary>
+        public int? NextPauseFrame(int frame)
+        {
+            for (int i = 0; i < PauseFrames.Count; i++)
+                if (PauseFrames[i] > frame) return PauseFrames[i];
+            return null;
+        }
+
+        /// <summary>True if a <c>pause</c> marker sits before frame <paramref name="frame"/> (that many frames done).</summary>
+        public bool IsPauseFrame(int frame)
+        {
+            for (int i = 0; i < PauseFrames.Count; i++)
+            {
+                if (PauseFrames[i] == frame) return true;
+                if (PauseFrames[i] > frame) return false;
+            }
+            return false;
         }
 
         /// <summary>
@@ -45,7 +69,7 @@ namespace NwTas.Core.Playback
         public bool Released(int frame, TasButtons b) => !_frames[frame].Has(b) && frame > 0 && _frames[frame - 1].Has(b);
 
         public static Timeline Empty { get; } =
-            new Timeline(new ScriptHeader(), Array.Empty<InputFrame>(), Array.Empty<int>(), Array.Empty<bool>(), Array.Empty<int>());
+            new Timeline(new ScriptHeader(), Array.Empty<InputFrame>(), Array.Empty<int>(), Array.Empty<bool>(), Array.Empty<int>(), Array.Empty<int>());
 
         public static Timeline Build(TasScript script)
         {
@@ -71,7 +95,7 @@ namespace NwTas.Core.Playback
                     lookSet[f] = true;
                 }
 
-                var frame = new InputFrame(l.Buttons, l.AnalogX, l.AnalogY, hasLook, yaw, pitch);
+                var frame = new InputFrame(l.Buttons, l.AnalogX, l.AnalogY, hasLook, yaw, pitch, l.HeadingDeg, l.HeadingMag);
                 for (int i = 0; i < l.Count; i++, f++)
                 {
                     frames[f] = frame;
@@ -79,7 +103,7 @@ namespace NwTas.Core.Playback
                 }
             }
 
-            return new Timeline(script.Header, frames, lineMap, lookSet, script.BreakpointFrames);
+            return new Timeline(script.Header, frames, lineMap, lookSet, script.BreakpointFrames, script.PauseFrames);
         }
 
         /// <summary>Build directly from frames (used by the importer and recorder); look snaps where it changes.</summary>
@@ -93,7 +117,7 @@ namespace NwTas.Core.Playback
                 lookSet[i] = arr[i].HasLook && (i == 0 || !arr[i - 1].HasLook ||
                                                 arr[i - 1].Yaw != arr[i].Yaw || arr[i - 1].Pitch != arr[i].Pitch);
             }
-            return new Timeline(header, arr, new int[arr.Length], lookSet, Array.Empty<int>());
+            return new Timeline(header, arr, new int[arr.Length], lookSet, Array.Empty<int>(), Array.Empty<int>());
         }
 
         /// <summary>

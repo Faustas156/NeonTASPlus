@@ -16,13 +16,16 @@ namespace NwTas.Core.Script
     /// 120 W,J              hold W and jump for 120 frames
     /// 3 W,D,F 182 -60      also snap look to yaw 182, pitch -60 (sticky)
     /// 10 mv=0.5,1          analog move instead of WASD
-    /// ***                  breakpoint: syncing pauses here
+    /// 10 dir=135           move toward world heading 135 (same degrees as yaw), whatever the camera does
+    /// ***                  breakpoint: syncing fast-forwards to the last one and pauses
+    /// pause                every replay stops here, fast-forward included
     /// </code>
     /// Never throws on bad input: every problem becomes a <see cref="ParseError"/> with its line number.
     /// </summary>
     public static class NwtasParser
     {
         public const string BreakpointToken = "***";
+        public const string PauseToken = "pause";
         public const int MaxFramesPerLine = 1_000_000;
 
         public static ParseResult Parse(string text)
@@ -32,6 +35,7 @@ namespace NwTas.Core.Script
             var header = new ScriptHeader();
             var lines = new List<InputLine>();
             var breakpoints = new List<int>();
+            var pauses = new List<int>();
             var errors = new List<ParseError>();
             long frame = 0;
 
@@ -45,6 +49,13 @@ namespace NwTas.Core.Script
                 if (line == BreakpointToken)
                 {
                     breakpoints.Add((int)Math.Min(frame, int.MaxValue));
+                    continue;
+                }
+
+                if (string.Equals(line, PauseToken, StringComparison.OrdinalIgnoreCase))
+                {
+                    int at = (int)Math.Min(frame, int.MaxValue);
+                    if (pauses.Count == 0 || pauses[pauses.Count - 1] != at) pauses.Add(at); // two markers at one frame = one stop
                     continue;
                 }
 
@@ -66,7 +77,7 @@ namespace NwTas.Core.Script
 
             if (frame > int.MaxValue) errors.Add(new ParseError(raw.Length, "script is longer than int.MaxValue frames"));
 
-            return new ParseResult(new TasScript(header, lines, breakpoints), errors);
+            return new ParseResult(new TasScript(header, lines, breakpoints, pauses), errors);
         }
 
         public static string StripComment(string line)
@@ -109,7 +120,7 @@ namespace NwTas.Core.Script
                         errors.Add(new ParseError(lineNo, "rerecords must be a whole number >= 0"));
                     break;
                 default:
-                    errors.Add(new ParseError(lineNo, $"unknown header '{tokens[0]}' (expected level, timestep, seed, rerecords, a frame count, or ***)"));
+                    errors.Add(new ParseError(lineNo, $"unknown header '{tokens[0]}' (expected level, timestep, seed, rerecords, a frame count, *** or pause)"));
                     break;
             }
         }
@@ -123,7 +134,8 @@ namespace NwTas.Core.Script
             }
 
             TasButtons buttons = TasButtons.None;
-            float? ax = null, ay = null, yaw = null, pitch = null;
+            float? ax = null, ay = null, yaw = null, pitch = null, heading = null;
+            float headingMag = 1f;
             bool sawKeys = false;
             int errorsBefore = errors.Count;
 
@@ -143,6 +155,22 @@ namespace NwTas.Core.Script
                     else
                     {
                         errors.Add(new ParseError(lineNo, $"'{tok}' must be mv=x,y with x and y from -1 to 1"));
+                    }
+                }
+                else if (tok.StartsWith("dir=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (heading != null) { errors.Add(new ParseError(lineNo, "dir= given twice")); continue; }
+                    string[] hm = tok.Substring(4).Split(',');
+                    float mag = 1f;
+                    if ((hm.Length == 1 || (hm.Length == 2 && TryFloat(hm[1], out mag) && mag >= 0f && mag <= 1f)) &&
+                        TryFloat(hm[0], out float deg))
+                    {
+                        heading = deg;
+                        headingMag = mag;
+                    }
+                    else
+                    {
+                        errors.Add(new ParseError(lineNo, $"'{tok}' must be dir=degrees or dir=degrees,magnitude with magnitude from 0 to 1"));
                     }
                 }
                 else if (IsNumberStart(tok))
@@ -170,8 +198,11 @@ namespace NwTas.Core.Script
                 }
             }
 
+            if (heading != null && (ax != null || (buttons & InputFrame.MoveMask) != 0))
+                errors.Add(new ParseError(lineNo, "dir= can't be combined with mv= or W/A/S/D"));
+
             if (errors.Count != errorsBefore) return null;
-            return new InputLine(lineNo, count, buttons, ax, ay, yaw, pitch);
+            return new InputLine(lineNo, count, buttons, ax, ay, yaw, pitch, heading, headingMag);
         }
 
         private static bool IsNumberStart(string tok) =>
