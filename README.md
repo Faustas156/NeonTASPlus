@@ -172,6 +172,7 @@ Press **F6** to turn your own play into script lines:
 | When you press F6 | What happens |
 |---|---|
 | Playing normally (no TAS running), or on the Esc / staging menu | The level restarts and records from frame 0, using the script's `seed` / `timestep` / `level` |
+| A script is replaying (running or fast-forwarding) | Recording starts at the current frame with live control, no F1 needed. The script is cut there and your recording is added after it |
 | Paused anywhere, including in the middle of a script | Recording starts at the current frame. The script is cut there and your recording is added after it, so you can take over a run from any point |
 | While recording | Stops and saves |
 

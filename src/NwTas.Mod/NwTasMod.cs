@@ -342,7 +342,8 @@ namespace NwTas.Mod
             // The first recorded frame's presses are judged against the script frame before it, as the replay will.
             Timeline recTl = Controller.Timeline;
             int recAt = Controller.Frame;
-            bool midScript = Controller.Mode == TasMode.Live || Controller.Mode == TasMode.Paused;
+            bool midScript = Controller.Mode == TasMode.Live || Controller.Mode == TasMode.Paused
+                || Controller.Mode == TasMode.Playing || Controller.Mode == TasMode.FastForward;
             _capture.Reset(midScript && recAt > 0 && recAt <= recTl.Count ? recTl[recAt - 1].Buttons : TasButtons.None);
             if (Controller.StartRecording())
             {
@@ -366,7 +367,7 @@ namespace NwTas.Mod
             }
             else
             {
-                LoggerInstance.Msg("Can't start recording while the script is playing: pause first (F1), then F6.");
+                LoggerInstance.Msg("Can't start recording right now.");
             }
         }
 

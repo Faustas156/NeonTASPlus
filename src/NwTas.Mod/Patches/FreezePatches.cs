@@ -70,6 +70,10 @@ namespace NwTas.Mod.Patches
 
         private static bool _hasBaseline;
         private static Quaternion _baseline;
+        private static int _releaseFrame = -10;
+
+        /// <summary>True while the player transform is turned for the paused aim, and for the frame after it is put back.</summary>
+        public static bool TransformTurned => _hasBaseline || Time.frameCount <= _releaseFrame + 1;
 
         /// <summary>
         /// Undo what the paused aim did to the player transform: called on every non-frozen frame (cheap no-op when
@@ -79,6 +83,7 @@ namespace NwTas.Mod.Patches
         {
             if (!_hasBaseline) return;
             _hasBaseline = false;
+            _releaseFrame = Time.frameCount;
             FirstPersonDrifter? d = RM.drifter;
             if (d == null || d.Motor == null) return;
             d.Motor.SetRotation(_baseline, true);
@@ -166,6 +171,28 @@ namespace NwTas.Mod.Patches
             if (d == null) return;
             if (__instance == d.mouseLookX) __instance.SetRotationX(f.Yaw);
             else if (__instance == d.mouseLookY) __instance.SetRotationY(f.Pitch);
+        }
+    }
+
+    /// <summary>
+    /// The card/input HUD (UISway) sways by how far the player transform's yaw moved since its last Update. In normal
+    /// play that transform never turns, so the HUD never sways sideways; the paused aim turns it (and Release turns it
+    /// back), which pushed the HUD sideways. Re-reading the yaw before UISway runs makes those turns invisible to it.
+    /// </summary>
+    [HarmonyPatch(typeof(UISway), "Update")]
+    internal static class UiSwayPatch
+    {
+        private static readonly AccessTools.FieldRef<UISway, float> LastRotationX =
+            AccessTools.FieldRefAccess<UISway, float>("_lastRotationX");
+        private static readonly AccessTools.FieldRef<UISway, Transform> RotationSourceX =
+            AccessTools.FieldRefAccess<UISway, Transform>("rotationSourceX");
+
+        [HarmonyPrefix]
+        private static void IgnorePausedAimTurn(UISway __instance)
+        {
+            if (!PausedAim.TransformTurned) return;
+            Transform? source = RotationSourceX(__instance);
+            if (source != null) LastRotationX(__instance) = source.eulerAngles.y;
         }
     }
 }

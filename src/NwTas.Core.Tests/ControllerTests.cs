@@ -229,13 +229,23 @@ namespace NwTas.Core.Tests
         }
 
         [Fact]
-        public void CannotRecordWhilePlaying()
+        public void RecordingDuringReplayTakesOverWithLiveControl()
         {
             var c = new TasController();
             c.LoadScript(Tl("10 W\n"));
             c.PlayFromStart();
             c.OnLevelStarted();
-            Assert.False(c.StartRecording());
+            Run(c, 4);
+            Assert.Equal(TasMode.Playing, c.Mode);
+
+            Assert.True(c.StartRecording());         // F6 mid-replay: no F1 first
+            Assert.Equal(TasMode.Recording, c.Mode);
+            Assert.Equal(InputSource.Live, c.Begin().Source);
+            Run(c, 2);
+
+            Recording? rec = c.StopRecording();
+            Assert.NotNull(rec);
+            Assert.Equal(4, rec!.StartFrame); // ! is safe: Assert.NotNull above already failed the test if null
         }
 
         [Fact]

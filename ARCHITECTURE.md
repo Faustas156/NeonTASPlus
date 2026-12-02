@@ -38,7 +38,7 @@
 | `src/NwTas.Mod/FileStore.cs` | Disk `IFileStore`: shared-read for open editors, temp-file + replace for atomic writes. | File I/O bugs. |
 | `src/NwTas.Mod/Patches/TasInput.cs` | Static bridge from the mod to Harmony patches (holds the `InputFeed`, the lazy recording sample, the paused-aim flag). | Patch state plumbing. |
 | `src/NwTas.Mod/Patches/InputPatches.cs` | Harmony prefixes on `GameInput` Get* methods that answer gameplay actions from the script. | Input mapping (keys ↔ GameActions). |
-| `src/NwTas.Mod/Patches/FreezePatches.cs` | Skips input-reading gameplay `Update`s while TAS-paused (except `MouseLook` while paused-recording); snaps scripted yaw/pitch before `MouseLook.Update` on the first frame of a look line. | Pause correctness, look injection. |
+| `src/NwTas.Mod/Patches/FreezePatches.cs` | Skips input-reading gameplay `Update`s while TAS-paused (except `MouseLook` while paused-recording); snaps scripted yaw/pitch before `MouseLook.Update` on the first frame of a look line; keeps the card HUD (`UISway`) from swaying when the paused aim turns the player. | Pause correctness, look injection. |
 | `src/NwTas.Mod/TimeControl.cs` | Locks the timestep (`captureDeltaTime`/`fixedDeltaTime`), caps real FPS for slowdown, freezes with `timeScale` for pause. | Timing/determinism issues. |
 | `src/NwTas.Mod/KeyBindings.cs` | Hotkeys in MelonPreferences, read via the new Input System. | Changing/adding hotkeys. |
 | `src/NwTas.Mod/Hud.cs` | IMGUI watermark + status/movement panel (+ plain-text PAUSED fallback). | HUD content/layout. |

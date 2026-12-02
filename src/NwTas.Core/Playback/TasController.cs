@@ -329,13 +329,14 @@ namespace NwTas.Core.Playback
         public void Faster() => SpeedIndex = Math.Max(SpeedIndex - 1, 0);
 
         /// <summary>
-        /// Start recording from the current frame (allowed while live, or while paused anywhere in the script:
-        /// the script will be cut at this frame and the recording appended). Returns false if not allowed now.
+        /// Start recording from the current frame (allowed while live, while a script is replaying, or while paused
+        /// anywhere in the script: the script will be cut at this frame and the recording appended, so recording
+        /// during a replay takes over from it with live control). Returns false if not allowed now.
         /// </summary>
         public bool StartRecording()
         {
             bool fromPause = Mode == TasMode.Paused;
-            if (!(Mode == TasMode.Live || fromPause)) return false;
+            if (!(Mode == TasMode.Live || Mode == TasMode.Playing || Mode == TasMode.FastForward || fromPause)) return false;
             _recorded.Clear();
             _recordStart = Frame;
             _endPause = false;
