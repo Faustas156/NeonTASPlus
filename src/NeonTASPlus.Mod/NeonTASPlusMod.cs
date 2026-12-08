@@ -6,7 +6,7 @@ using NeonTASPlus.Core.Script;
 using NeonTASPlus.Mod.Patches;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(NeonTASPlus.Mod.NeonTASPlusMod), "NeonTASPlus", "0.3.0", "NeonTASPlus")]
+[assembly: MelonInfo(typeof(NeonTASPlus.Mod.NeonTASPlusMod), "NeonTASPlus", "1.0.0", "NeonTASPlus")]
 [assembly: MelonGame("Little Flag Software, LLC", "Neon White")]
 // NeonLite's anticheat is our only leaderboard/ghost upload blocker, so it is a hard requirement:
 // MelonLoader refuses to load NeonTASPlus when NeonLite is missing.
