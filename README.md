@@ -1,6 +1,6 @@
-# NeonTASPlus — a TAS tool for Neon White
+# NeonTASPlus
 
-NeonTASPlus is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making tool-assisted speedruns (TASes) of Neon White. You write inputs in a plain text file, and the mod plays them back frame by frame, the same way every time. Saving the file restarts the level and jumps to the part you changed.
+A TASing tool for all your Neon White speedrunning needs! You write inputs in a plain text file, and the mod plays them back frame by frame, the same way every time. Saving the file restarts the level and jumps to the part you changed.
 
 **Features**
 - A locked, fixed timestep (60 frames per second of game time by default), so every replay comes out the same.
@@ -17,10 +17,9 @@ NeonTASPlus is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for 
 
 ## Requirements
 
-| What | Version |
+| Components | Version |
 |---|---|
-| Neon White (Steam, PC) | Tested on 1.0.2148.3946 |
-| [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) | **0.6.1**, the version modern Neon White mods use |
+| [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) | **0.6.1** |
 | NeonLite | Required. NeonTASPlus refuses to run without it |
 
 NeonTASPlus registers with NeonLite's anticheat when the game starts. If NeonLite is missing or that registration fails, NeonTASPlus turns itself off. It never runs with leaderboard uploads enabled.
