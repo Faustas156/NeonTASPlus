@@ -15,7 +15,7 @@ namespace NwTas.Core.Playback
         private readonly bool[] _lookSet;
 
         private Timeline(ScriptHeader header, InputFrame[] frames, int[] frameToLine, bool[] lookSet,
-            IReadOnlyList<int> breakpoints, IReadOnlyList<int> pauses)
+            IReadOnlyList<int> breakpoints, IReadOnlyList<int> pauses, IReadOnlyCollection<int> pauseSpeed, IReadOnlyList<int> pauseFastForward)
         {
             Header = header;
             _frames = frames;
@@ -23,7 +23,17 @@ namespace NwTas.Core.Playback
             _lookSet = lookSet;
             BreakpointFrames = breakpoints;
             PauseFrames = pauses;
+            _pauseSpeed = new HashSet<int>(pauseSpeed);
+            PauseFastForwardFrames = pauseFastForward;
         }
+
+        private readonly HashSet<int> _pauseSpeed;
+
+        /// <summary>Frames of <c>pause fastforward</c> markers (ascending): sync targets, like breakpoints.</summary>
+        public IReadOnlyList<int> PauseFastForwardFrames { get; }
+
+        /// <summary>True if the <c>pause</c> marker at <paramref name="frame"/> asked to resume at normal speed.</summary>
+        public bool PauseResumesAtSpeed(int frame) => _pauseSpeed.Contains(frame);
 
         /// <summary>Frames (ascending) where every replay stops, fast-forward included: one entry per <c>pause</c> line.</summary>
         public IReadOnlyList<int> PauseFrames { get; }
@@ -69,7 +79,7 @@ namespace NwTas.Core.Playback
         public bool Released(int frame, TasButtons b) => !_frames[frame].Has(b) && frame > 0 && _frames[frame - 1].Has(b);
 
         public static Timeline Empty { get; } =
-            new Timeline(new ScriptHeader(), Array.Empty<InputFrame>(), Array.Empty<int>(), Array.Empty<bool>(), Array.Empty<int>(), Array.Empty<int>());
+            new Timeline(new ScriptHeader(), Array.Empty<InputFrame>(), Array.Empty<int>(), Array.Empty<bool>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
 
         public static Timeline Build(TasScript script)
         {
@@ -103,7 +113,7 @@ namespace NwTas.Core.Playback
                 }
             }
 
-            return new Timeline(script.Header, frames, lineMap, lookSet, script.BreakpointFrames, script.PauseFrames);
+            return new Timeline(script.Header, frames, lineMap, lookSet, script.BreakpointFrames, script.PauseFrames, script.PauseSpeedFrames, script.PauseFastForwardFrames);
         }
 
         /// <summary>Build directly from frames (used by the importer and recorder); look snaps where it changes.</summary>
@@ -117,7 +127,7 @@ namespace NwTas.Core.Playback
                 lookSet[i] = arr[i].HasLook && (i == 0 || !arr[i - 1].HasLook ||
                                                 arr[i - 1].Yaw != arr[i].Yaw || arr[i - 1].Pitch != arr[i].Pitch);
             }
-            return new Timeline(header, arr, new int[arr.Length], lookSet, Array.Empty<int>(), Array.Empty<int>());
+            return new Timeline(header, arr, new int[arr.Length], lookSet, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
         }
 
         /// <summary>

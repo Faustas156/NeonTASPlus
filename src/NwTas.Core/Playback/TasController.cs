@@ -273,7 +273,11 @@ namespace NwTas.Core.Playback
                         Pause(TasMode.Live);
                         _endPause = true;
                     }
-                    else if (_syncTarget is int target && Frame >= target) Pause(TasMode.Playing);
+                    else if (_syncTarget is int target && Frame >= target)
+                    {
+                        Pause(TasMode.Playing);
+                        _markerPause = Timeline.IsPauseFrame(Frame); // landed on a marker: show it as one
+                    }
                     else if (Timeline.IsPauseFrame(Frame)) PauseAtMarker(TasMode.FastForward);
                     break;
                 case TasMode.Playing:
@@ -381,7 +385,7 @@ namespace NwTas.Core.Playback
         private void PauseAtMarker(TasMode runningMode)
         {
             TasMode resume = runningMode;
-            if (runningMode == TasMode.FastForward && !ResumeFastForwardAfterPause)
+            if (runningMode == TasMode.FastForward && (!ResumeFastForwardAfterPause || Timeline.PauseResumesAtSpeed(Frame)))
             {
                 resume = TasMode.Playing;
                 _syncTarget = null;
@@ -397,8 +401,12 @@ namespace NwTas.Core.Playback
 
         private int? LastBreakpoint()
         {
+            // Sync target: the last *** or `pause fastforward` marker, whichever is later.
             IReadOnlyList<int> bps = Timeline.BreakpointFrames;
-            return bps.Count > 0 ? bps[bps.Count - 1] : (int?)null;
+            IReadOnlyList<int> ffs = Timeline.PauseFastForwardFrames;
+            int? last = bps.Count > 0 ? bps[bps.Count - 1] : (int?)null;
+            if (ffs.Count > 0 && (last == null || ffs[ffs.Count - 1] > last)) last = ffs[ffs.Count - 1];
+            return last;
         }
     }
 }

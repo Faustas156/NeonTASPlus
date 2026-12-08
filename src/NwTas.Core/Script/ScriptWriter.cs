@@ -21,6 +21,9 @@ namespace NwTas.Core.Script
             var sb = new StringBuilder();
             if (header.Level != null) sb.Append("level ").Append(header.Level).Append('\n');
             sb.Append("timestep ").Append(header.Timestep.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            sb.Append("resolution ").Append((header.ResolutionWidth ?? ScriptHeader.DefaultResolutionWidth).ToString(CultureInfo.InvariantCulture))
+              .Append('x').Append((header.ResolutionHeight ?? ScriptHeader.DefaultResolutionHeight).ToString(CultureInfo.InvariantCulture)).Append('\n');
+            if (header.Fov.HasValue) sb.Append("fov ").Append(Num(header.Fov.Value)).Append('\n');
             if (header.Seed.HasValue) sb.Append("seed ").Append(header.Seed.Value.ToString(CultureInfo.InvariantCulture)).Append('\n');
             sb.Append("rerecords ").Append(header.Rerecords.ToString(CultureInfo.InvariantCulture)).Append('\n');
             return sb.ToString();
@@ -30,10 +33,11 @@ namespace NwTas.Core.Script
             WriteHeader(header) + "\n" + WriteFrames(frames, null);
 
         /// <summary>
-        /// Input lines only. <paramref name="lookBefore"/> is the look already in effect before these frames
-        /// (so appended recordings don't repeat an unchanged yaw/pitch).
+        /// Input lines only, as <c>frame&gt; keys ...</c>, followed by an <c>end</c> line. <paramref name="lookBefore"/> is the
+        /// look already in effect before these frames (so appended recordings don't repeat an unchanged yaw/pitch);
+        /// <paramref name="startFrame"/> is the script frame the first of <paramref name="frames"/> sits on.
         /// </summary>
-        public static string WriteFrames(IReadOnlyList<InputFrame> frames, (float Yaw, float Pitch)? lookBefore)
+        public static string WriteFrames(IReadOnlyList<InputFrame> frames, (float Yaw, float Pitch)? lookBefore, int startFrame = 0)
         {
             var sb = new StringBuilder();
             (float Yaw, float Pitch)? look = lookBefore;
@@ -44,7 +48,7 @@ namespace NwTas.Core.Script
                 int run = 1;
                 while (i + run < frames.Count && frames[i + run] == f) run++;
 
-                sb.Append(run.ToString(CultureInfo.InvariantCulture));
+                sb.Append((startFrame + i).ToString(CultureInfo.InvariantCulture)).Append('>');
 
                 string keys = KeysOf(f.Buttons);
                 if (keys.Length > 0) sb.Append(' ').Append(keys);
@@ -67,6 +71,7 @@ namespace NwTas.Core.Script
                 sb.Append('\n');
                 i += run;
             }
+            if (frames.Count > 0) sb.Append((startFrame + frames.Count).ToString(CultureInfo.InvariantCulture)).Append("> end\n");
             return sb.ToString();
         }
 
@@ -107,7 +112,17 @@ namespace NwTas.Core.Script
                     return string.Join("\n", lines);
                 }
             }
-            return key + " " + value + newline + text;
+
+            // Not found: insert it just below the comment block at the top of the file (above the other header lines),
+            // so the instructions stay first and the header lines follow them.
+            int at = 0;
+            while (at < lines.Length && (lines[at].Trim().Length == 0 || lines[at].TrimStart().StartsWith("#", StringComparison.Ordinal))) at++;
+            if (at == lines.Length && lines.Length > 0 && lines[lines.Length - 1].Trim().Length == 0) at = lines.Length - 1; // keep the final newline
+            while (at > 0 && lines[at - 1].Trim().Length == 0) at--; // hug the comments, not the blank lines after them
+
+            var result = new List<string>(lines);
+            result.Insert(at, key + " " + value + (newline == "\r\n" ? "\r" : ""));
+            return string.Join("\n", result);
         }
 
         /// <summary>
@@ -118,11 +133,12 @@ namespace NwTas.Core.Script
         public static string SpliceRecording(string text, int startFrame, IReadOnlyList<InputFrame> recorded,
             (float Yaw, float Pitch)? lookBefore, string comment)
         {
-            string kept = TruncateFrames(text, startFrame);
+            // A count-style file is upgraded first: the recording is appended as frame-numbered lines, which can't be mixed with counts.
+            string kept = TruncateFrames(ScriptConverter.ToFrameNumbered(text) ?? text, startFrame);
             var sb = new System.Text.StringBuilder(kept);
             if (sb.Length > 0 && sb[sb.Length - 1] != '\n') sb.Append('\n');
             sb.Append("# ").Append(comment.Replace('\n', ' ')).Append('\n');
-            sb.Append(ScriptWriter.WriteFrames(recorded, lookBefore));
+            sb.Append(ScriptWriter.WriteFrames(recorded, lookBefore, startFrame));
             return sb.ToString();
         }
 
@@ -137,6 +153,22 @@ namespace NwTas.Core.Script
             string[] lines = text.Split('\n');
             int frame = 0;
             int cutLine = lines.Length; // 0-based index of first line to drop
+
+            if (parsed.Script.Lines.Count > 0 && parsed.Script.Lines[0].Anchored)
+            {
+                // Frame-numbered text: a line that starts before the cut just ends where the appended recording begins,
+                // so only lines starting at or after it (and the 'end' line) are dropped.
+                foreach (InputLine l in parsed.Script.Lines)
+                {
+                    if (l.StartFrame >= keepFrames) { cutLine = l.LineNumber - 1; break; }
+                }
+                if (cutLine == lines.Length && parsed.Script.EndLineNumber is int endNo)
+                {
+                    InputLine lastLine = parsed.Script.Lines[parsed.Script.Lines.Count - 1];
+                    if (lastLine.StartFrame + lastLine.Count >= keepFrames) cutLine = endNo - 1;
+                }
+                return JoinKept(lines, cutLine);
+            }
 
             foreach (InputLine l in parsed.Script.Lines)
             {
@@ -158,6 +190,11 @@ namespace NwTas.Core.Script
                 frame += l.Count;
             }
 
+            return JoinKept(lines, cutLine);
+        }
+
+        private static string JoinKept(string[] lines, int cutLine)
+        {
             var kept = new string[Math.Min(cutLine, lines.Length)];
             Array.Copy(lines, kept, kept.Length);
             string result = string.Join("\n", kept);

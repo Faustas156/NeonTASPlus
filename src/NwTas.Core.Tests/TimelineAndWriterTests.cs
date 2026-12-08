@@ -105,7 +105,8 @@ namespace NwTas.Core.Tests
 
             string text = ScriptTextEditor.SpliceRecording(src, 12, rec, (90f, 0f), "recorded");
 
-            Assert.Equal("seed 2\n10 W 90 0\n2 J\n# recorded\n1 D\n1 D 91.5 -2\n", text);
+            // The count-style source is upgraded to frame numbers; the recording continues at frame 12.
+            Assert.Equal("seed 2\n0> W 90 0\n10> J\n# recorded\n12> D\n13> D 91.5 -2\n14> end\n", text);
             Timeline tl = Tl(text);
             Assert.Equal(14, tl.Count);
             Assert.Equal(rec[1], tl[13]);

@@ -78,7 +78,7 @@ namespace NwTas.Core.Tests
                 new InputFrame(TasButtons.None, null, null, false, 0, 0, -30f, 0.25f),
             };
             string text = ScriptWriter.WriteFrames(frames, null);
-            Assert.Equal("2 J dir=12.5\n1 dir=-30,0.25\n", text);
+            Assert.Equal("0> J dir=12.5\n2> dir=-30,0.25\n3> end\n", text);
 
             Timeline back = Tl(text);
             Assert.Equal(frames[0], back[0]);
@@ -128,6 +128,29 @@ namespace NwTas.Core.Tests
         }
 
         // ---- pause markers ----
+
+        [Fact]
+        public void PauseMarkerAcceptsOptionalResumeWord()
+        {
+            ParseResult r = NwtasParser.Parse("5 W\npause fastforward\n5 W\npause speed\n5 W\n");
+            Assert.Empty(r.Errors);
+            Assert.Equal(new[] { 5, 10 }, r.Script.PauseFrames);
+            Timeline tl = Timeline.Build(r.Script);
+            Assert.False(tl.PauseResumesAtSpeed(5));
+            Assert.True(tl.PauseResumesAtSpeed(10));
+            Assert.Single(NwtasParser.Parse("pause bogus\n").Errors);
+        }
+
+        [Fact]
+        public void PlayFromStartFastForwardsToLastFastForwardMarker()
+        {
+            var c = new TasController();
+            c.LoadScript(Timeline.Build(NwtasParser.Parse("5 W\npause fastforward\n5 W\n").Script));
+            c.PlayFromStart();
+            c.OnLevelStarted();
+            Assert.Equal(TasMode.FastForward, c.Mode);
+            Assert.Equal(5, c.SyncTarget);
+        }
 
         [Fact]
         public void ParsesPauseMarkersAsFrameIndices()
