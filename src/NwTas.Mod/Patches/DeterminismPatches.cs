@@ -15,6 +15,12 @@ namespace NwTas.Mod.Patches
 
         public static int Seed;
 
+        /// <summary>Width / height of the screen shape the script is simulated at (from its `resolution` header).</summary>
+        public static float Aspect = 16f / 9f;
+
+        /// <summary>Vertical field of view the script is simulated at (from its `fov` header).</summary>
+        public static float Fov = 80f;
+
         /// <summary>Game seconds since the level's frame 0 (sum of Time.deltaTime, so hit-stop is included).</summary>
         public static double LevelTime;
     }

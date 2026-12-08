@@ -106,35 +106,61 @@ One statement per line. `#` starts a comment, either on its own line or after an
 level     TUT_MOVEMENT   # level ID; F5 loads this level if you're in a different one
 timestep  60             # simulated frames per second of game time (10-1000)
 seed      12345          # random seed used for every replay
+resolution 1920x1080     # screen shape the run is simulated at (default 1920x1080), see below
+fov       80             # field of view the run is simulated at (default 80), see below
 rerecords 0              # counted and updated by the mod
 ```
+
+### Field of view
+
+The game's fire spread and target rays also depend on your FOV setting (default 80), so a script made at FOV 60 got stuck at FOV 80. The `fov` header works like `resolution`: while a script runs, the aim math uses the `fov` from the file instead of your setting. What you *see* is unchanged. A file without the line is simulated at 80.
+
+- Recording from frame 0 into a file with no `fov` line writes your current FOV setting into it. Recording from the middle of a file that has none writes `fov 80`, because the earlier frames were made that way.
+- To replay an older script that was recorded at another FOV, add the line yourself, for example `fov 60`.
+
+### Level
+
+`F5` writes `level <id>` into a script that has none, using the level you pressed it in, and F6 does the same when it saves. A file that already has a `level` line is never changed; F5 loads that level as before.
+
+### Resolution
+
+The game's lock-on and card-fire aim depend on the window's aspect ratio, so a script recorded at 1920x1200 used to miss on 1920x1080. While a script runs (play, record, rerecord), the mod now makes the game use the shape in the `resolution` header, whatever your real window is, so one script replays the same on 1920x1080, 2560x1440 and so on. Only the **ratio** matters (`2560x1440` and `1920x1080` are the same). The picture on screen is not stretched.
+
+- New recordings get `resolution 1920x1080` written into the header.
+- A file without the line is simulated as 16:9. If a script was recorded on another shape (say 1920x1200), add `resolution 1920x1200` to it and it will replay as it was recorded, even on a 16:9 monitor.
 
 ### Input lines
 
 ```
-<frames> [keys] [mv=x,y | dir=deg[,mag]] [yaw pitch]
+<frame>> [keys] [mv=x,y | dir=deg[,mag]] [yaw pitch]
 ```
+
+The number before `>` is the frame the line **starts on** (the first frame is `0`). The line lasts until the next line starts, so the numbers you read in the file are the frame numbers you see on the HUD.
 
 | Part | Meaning |
 |---|---|
-| `frames` | How many frames to hold this input, 1 or more |
+| `frame>` | The frame this line starts on. Lines must go up: `0>` first, then larger numbers. `+5>` means 5 frames after the previous line started. Spaces around the `>` don't matter |
 | `keys` | Comma-separated, no spaces: `W A S D` move, `J` jump, `F` fire card, `Q` discard, `E` swap card, `R` restart |
 | `mv=x,y` | Analog movement instead of WASD. `x` is strafe and `y` is forward, each from -1 to 1. Relative to where you look |
 | `dir=deg[,mag]` | Move toward a **world** heading, whatever the camera does. `deg` uses the same degrees as yaw, so `dir=90` with yaw 90 is straight ahead and with yaw 0 is a strafe to the right. `mag` (0 to 1, default 1) scales the speed. Can't be combined with `mv=` or `W A S D` |
 | `yaw pitch` | Absolute aim in degrees. It snaps the camera on the first frame of this line. The mouse is ignored during playback, so the aim then stays until the next line with a yaw/pitch, or until the game itself turns you (some discard abilities, teleports) |
 
+A line with no keys (`79>`) means nothing is held. The last line lasts until the `end` line (`304> end`); without one it lasts a single frame. Older files that start lines with a frame **count** (`30 W`) still load: the mod converts them once to the new style when it loads them and keeps the old text as `<name>.nwtas.counts.bak`.
+
 A button held across two lines stays held. To press it again, release it for at least one frame in between.
 
 ```
-30 W                 # hold forward for 30 frames
-1  W,J               # jump
-12 W,D  95.5 -10     # forward + right, and snap aim to yaw 95.5, pitch -10
-1  W,F               # fire card
-8  mv=0.7,1          # analog: mostly forward, some right
-30 dir=135 J         # walk toward world heading 135, however the camera is turned
-***                  # breakpoint
-40 W,Q               # discard while holding forward
-pause                # stop here on every replay
+0> W                 # from frame 0, hold forward
+30> W,J              # frame 30: jump
+31> W                # frame 31: just forward again
+60> W,D  95.5 -10    # forward + right, and snap aim to yaw 95.5, pitch -10
+72> W,F              # fire card
+73> mv=0.7,1         # analog: mostly forward, some right
+***                  # breakpoint (sits where the next line starts, frame 81)
+81> dir=135 J        # walk toward world heading 135, however the camera is turned
++10> W,Q             # 10 frames after the previous line: discard while holding forward
+pause                # stop here on every replay (frame 100)
+100> end             # the script ends at frame 100
 ```
 
 Two movement keys at once (`W,D`) give the same 0.7071-per-axis move a keyboard gives, and F6 writes keyboard diagonals as `W,D`, not `mv=0.707107,0.707107`. Hand-written `W,D` lines and imported Neon-TAS files that used `W,D` now play that diagonal too; if an old script drifts, replay it and check the `End of script` log line.
@@ -145,7 +171,7 @@ When the mod replays a script after you save it, or when you press F5, it fast-f
 
 ### Pause markers: `pause`
 
-A line that just says `pause` stops **every** replay at that point, including the full-speed fast-forward to a `***`, so you can have as many stops as you like. Press **F1** to continue. By default it then keeps fast-forwarding to the next `pause` or the last `***`; set `resumeAfterPause` to `speed` to continue at your chosen speed (1x, 0.5x, ...) instead. A `pause` as the last thing in the file is just the end of the script. Adding or moving a `pause`/`***` doesn't restart the level by itself; press **F5** to apply it.
+`***` and `pause` lines take effect at the frame where the **next** line starts (or at the `end` frame if nothing follows). A line that just says `pause` stops **every** replay at that point, including the full-speed fast-forward to a `***`, so you can have as many stops as you like. Press **F1** to continue. By default it then keeps fast-forwarding to the next `pause` or the last `***`; set `resumeAfterPause` to `speed` to continue at your chosen speed (1x, 0.5x, ...) instead. A `pause` as the last thing in the file is just the end of the script. Adding or moving a `pause`/`***` doesn't restart the level by itself; press **F5** to apply it.
 
 If the file has a mistake, the mod keeps the last good version loaded. The HUD shows the error with its line number.
 
@@ -188,7 +214,7 @@ Press **F6** to turn your own play into script lines:
 ## Importing Neon-TAS files
 
 1. Put `.TAS` files from PandorasFox/Neon-TAS into `Neon White\UserData\NwTas\import\`.
-2. Start the game. Each file is converted to `<name>.nwtas` in `UserData\NwTas\`. An existing `.nwtas` is never overwritten, and the log says how many frames were converted.
+2. Start the game. Each file is converted to `<name>.nwtas` (as `frame>` lines, like the old Neon-TAS numbering) in `UserData\NwTas\`. An existing `.nwtas` is never overwritten, and the log says how many frames were converted.
 3. To play one, set `scriptPath` to it (see [Settings](#settings)), or copy its contents into `main.nwtas`.
 
 ---

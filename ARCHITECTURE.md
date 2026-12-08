@@ -20,13 +20,14 @@
 | `src/NwTas.Core/Playback/SpeedMath.cs` | Speed preset → real frame-rate cap; timestep → seconds per frame. | Slowdown/fast-forward pacing. |
 | `src/NwTas.Core/Playback/HoldRepeat.cs` | Real-time key auto-repeat (fire on press, then every interval after a hold delay) for hold-to-frame-advance. | Hold-F2 behavior. |
 | `src/NwTas.Core/Script/TasScript.cs` | Parsed script model: header, input lines, breakpoints, pause markers, parse errors. | Extending the file format. |
-| `src/NwTas.Core/Script/NwtasParser.cs` | Parses `.nwtas` text into a script, never throwing on bad input (errors carry line numbers). | File format syntax. |
+| `src/NwTas.Core/Script/NwtasParser.cs` | Parses `.nwtas` text (`frame>` / `+n>` lines, `end`, `resolution`, `fov`, legacy counts) into a script, never throwing on bad input (errors carry line numbers). | File format syntax. |
 | `src/NwTas.Core/Script/ScriptWriter.cs` | Writes frames back to compact `.nwtas` text; in-place header edits and frame truncation. | Recording output, rerecord header updates. |
+| `src/NwTas.Core/Script/ScriptConverter.cs` | One-time upgrade of count-style script text (`30 W`) to frame-numbered text (`195> W`), keeping comments and markers. | Format migration bugs. |
 | `src/NwTas.Core/Script/NeonTasImporter.cs` | Converts old PandorasFox/Neon-TAS `.TAS` files into frames. | Import bugs. |
 | `src/NwTas.Core/Determinism/SeedHash.cs` | Stable hash of (script seed, spawn position) → [0,1), used for per-balloon bob phase. | Per-object random phases. |
 | `src/NwTas.Core/IO/SaveDebouncer.cs` | Collapses a burst of file-change notices into one reload after a quiet period. | Hot-reload timing. |
 | `src/NwTas.Core/IO/IFileStore.cs` | File access interface (atomic write) so core logic stays disk-free and testable. | File I/O changes. |
-| `src/NwTas.Core.Tests/` | xUnit tests for parser, timeline, writer, importer, controller, `dir=`/`pause` (`HeadingAndPauseTests.cs`) and recording capture (`CaptureFeedTests.cs`). | After any core change. |
+| `src/NwTas.Core.Tests/` | xUnit tests for parser, timeline, writer, importer, controller, frame-numbered format and converter (`FrameNumberedTests.cs`), header lines (`HeaderLineTests.cs`), `dir=`/`pause` (`HeadingAndPauseTests.cs`) and recording capture (`CaptureFeedTests.cs`). | After any core change. |
 | `src/NwTas.Mod/NwTas.Mod.csproj` | net472 mod project; references game/MelonLoader/NeonLite DLLs from `NeonWhiteDir` and deploys to `Mods\` + `UserLibs\`. | Build/deploy wiring. |
 | `src/NwTas.Mod/NwTasMod.cs` | Registers with NeonLite anticheat (fail-closed) then applies patches; detects level start (`RM.acceptInput` rising edge); drives the controller in `OnLateUpdate`; F5 load + restart (also from the Esc pause menu / staging screen, per prefs). | Mod lifecycle, hotkeys, level start/restart. |
 | `src/NwTas.Mod/ScriptSession.cs` | Locates (MelonPreferences `scriptPath`, default `UserData\NwTas\main.nwtas`), creates, reads and parses the script; keeps parse errors for the HUD. | Script file location/loading. |
@@ -37,6 +38,7 @@
 | `src/NwTas.Mod/LookHandoff.cs` | When the script hands control back, keeps its last yaw/pitch or restores the level-start aim (`keepScriptLookOnEnd` pref). | Camera aim at end of playback. |
 | `src/NwTas.Mod/FileStore.cs` | Disk `IFileStore`: shared-read for open editors, temp-file + replace for atomic writes. | File I/O bugs. |
 | `src/NwTas.Mod/Patches/TasInput.cs` | Static bridge from the mod to Harmony patches (holds the `InputFeed`, the lazy recording sample, the paused-aim flag). | Patch state plumbing. |
+| `src/NwTas.Mod/Patches/AspectPatches.cs` | Pins the camera aspect, FOV and `Screen` size seen by lock-on and card-fire aim math to the script's `resolution` and `fov` headers, so replays match across monitors and FOV settings. | Aim desyncs between resolutions. |
 | `src/NwTas.Mod/Patches/InputPatches.cs` | Harmony prefixes on `GameInput` Get* methods that answer gameplay actions from the script. | Input mapping (keys ↔ GameActions). |
 | `src/NwTas.Mod/Patches/FreezePatches.cs` | Skips input-reading gameplay `Update`s while TAS-paused (except `MouseLook` while paused-recording); snaps scripted yaw/pitch before `MouseLook.Update` on the first frame of a look line; keeps the card HUD (`UISway`) from swaying when the paused aim turns the player. | Pause correctness, look injection. |
 | `src/NwTas.Mod/TimeControl.cs` | Locks the timestep (`captureDeltaTime`/`fixedDeltaTime`), caps real FPS for slowdown, freezes with `timeScale` for pause. | Timing/determinism issues. |

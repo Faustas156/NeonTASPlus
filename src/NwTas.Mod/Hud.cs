@@ -23,7 +23,6 @@ namespace NwTas.Mod
 
         private readonly StringBuilder _sb = new StringBuilder(1024);
         private string _text = "";
-        private int _lineCount;
         private int _builtFrame = -1;
         private GUIStyle? _panel;
         private GUIStyle? _watermark;
@@ -32,6 +31,9 @@ namespace NwTas.Mod
         private GUIStyle? _bannerHint;
         private static readonly GUIContent PausedText = new GUIContent("PAUSED");
         private readonly GUIContent _hintText = new GUIContent();
+
+        private const float PanelWidth = 290f;
+        private readonly GUIContent _panelContent = new GUIContent();
 
         public bool Visible { get; set; } = true;
 
@@ -52,7 +54,10 @@ namespace NwTas.Mod
                 _builtFrame = Time.frameCount;
             }
 
-            GUI.Box(new Rect(10, 10, 290, 16 + _lineCount * 17), _text, _panel);
+            // wordWrap is on, so long error lines wrap; CalcHeight sizes the box to the wrapped text.
+            _panelContent.text = _text;
+            float height = _panel!.CalcHeight(_panelContent, PanelWidth);
+            GUI.Box(new Rect(10, 10, PanelWidth, height), _panelContent, _panel);
         }
 
         private void Build(TasController c, TimeControl time, ScriptSession script)
@@ -97,6 +102,7 @@ namespace NwTas.Mod
                 sb.Append("! ").Append(script.FileName).Append(": ").Append(script.LoadMessage).Append('\n');
                 IReadOnlyList<ParseError> errors = script.Errors;
                 for (int i = 0; i < errors.Count && i < 3; i++) sb.Append("  ").Append(errors[i].ToString()).Append('\n');
+                if (errors.Count > 3) sb.Append("  (+").Append(errors.Count - 3).Append(" more)\n");
             }
 
             sb.Append("Speed: ").Append(c.Speed.ToString("0.##", Inv)).Append("x   Timestep: 1/")
@@ -120,8 +126,6 @@ namespace NwTas.Mod
             }
 
             _text = sb.ToString();
-            _lineCount = 1;
-            foreach (char ch in _text) if (ch == '\n') _lineCount++;
         }
 
         private static void AppendMovement(StringBuilder sb, FirstPersonDrifter d)
@@ -227,6 +231,7 @@ namespace NwTas.Mod
             {
                 alignment = TextAnchor.UpperLeft,
                 fontSize = 14,
+                wordWrap = true,
                 padding = new RectOffset(8, 8, 6, 6),
             };
             _panel.normal.textColor = Color.white;

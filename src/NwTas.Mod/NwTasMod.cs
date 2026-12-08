@@ -61,6 +61,7 @@ namespace NwTas.Mod
             _script = new ScriptSession(_files, LoggerInstance);
             _look = new LookHandoff();
             _watcher = new ScriptWatcher(LoggerInstance);
+            _script.SelfWritten = path => _watcher.MarkSelfWrite(path);
             _writeRerecords = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("writeRerecordsToFile", true,
                 "Write rerecords to file", "Update the 'rerecords' header line in the script after each rerecord.");
             _pauseAtEnd = MelonPreferences.CreateCategory("NwTas", "NwTas").CreateEntry("pauseAtScriptEnd", true,
@@ -178,6 +179,8 @@ namespace NwTas.Mod
 
             Determinism.Active = Controller.Mode != TasMode.Idle;
             Determinism.Seed = Controller.Timeline.Header.Seed ?? 0;
+            Determinism.Aspect = Controller.Timeline.Header.AspectRatio;
+            Determinism.Fov = SimulatedFov();
 
             Current = Controller.Begin();
             TasInput.Feed.Prepare(Current, Controller.Timeline, RecordingCapture.TryReadAim(out float aimYaw, out _) ? aimYaw : 0f);
@@ -188,6 +191,20 @@ namespace NwTas.Mod
             if (Controller.IsRecording && Current.Simulate) TasInput.Feed.BeginCapture(Current.Frame, _capture.Previous);
             _look.Update(Current);
             _time.Apply(Controller.Mode, Current.Simulate, Controller.Timeline.Header.Timestep, Controller.Speed);
+        }
+
+        /// <summary>Frame the current/last F6 recording started on (a from-scratch recording is made at the player's own FOV).</summary>
+        private int _recordStartFrame = -1;
+
+        /// <summary>
+        /// FOV the run is simulated at: the script's `fov`, else 80 (older files) - except while recording from frame 0 into a
+        /// file with no `fov` yet, where it is the player's own setting, which is then written into the file.
+        /// </summary>
+        private float SimulatedFov()
+        {
+            float? header = Controller.Timeline.Header.Fov;
+            if (header.HasValue) return header.Value;
+            return Controller.IsRecording && _recordStartFrame == 0 ? AspectPatches.PrefFov() : ScriptHeader.DefaultFov;
         }
 
         private bool _warnedResumePref;
@@ -347,6 +364,7 @@ namespace NwTas.Mod
             _capture.Reset(midScript && recAt > 0 && recAt <= recTl.Count ? recTl[recAt - 1].Buttons : TasButtons.None);
             if (Controller.StartRecording())
             {
+                _recordStartFrame = Controller.Frame;
                 LoggerInstance.Msg($"Recording from frame {Controller.Frame}.");
                 return;
             }
@@ -362,6 +380,7 @@ namespace NwTas.Mod
                 }
                 Controller.AdoptRecordedScript(tl);
                 _watcher.Reset(_script.FullPath);
+                _recordStartFrame = 0;
                 Controller.RecordFromStart();
                 LoggerInstance.Msg("Restarting the level to record from frame 0.");
             }
@@ -405,6 +424,17 @@ namespace NwTas.Mod
                     "recorded {0:yyyy-MM-dd HH:mm} from frame {1}, {2} frames ({3})",
                     DateTime.Now, rec.StartFrame, rec.Frames.Count, reason);
                 string updated = ScriptTextEditor.SpliceRecording(text, rec.StartFrame, rec.Frames, lookBefore, comment);
+                // Say what the recording was simulated at, so it replays the same anywhere. Each line is only added when
+                // missing (SetHeaderValue puts new lines at the top, so they end up as level, resolution, fov).
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (before.Script.Header.Fov == null)
+                    updated = ScriptTextEditor.SetHeaderValue(updated, "fov",
+                        (rec.StartFrame == 0 ? AspectPatches.PrefFov() : ScriptHeader.DefaultFov).ToString("R", inv));
+                if (before.Script.Header.ResolutionWidth == null)
+                    updated = ScriptTextEditor.SetHeaderValue(updated, "resolution",
+                        ScriptHeader.DefaultResolutionWidth + "x" + ScriptHeader.DefaultResolutionHeight);
+                if (before.Script.Header.Level == null && CurrentLevelId() is string levelId)
+                    updated = ScriptTextEditor.SetHeaderValue(updated, "level", levelId);
                 _files.WriteAllTextAtomic(path, updated);
                 _watcher.MarkSelfWrite(path);
 
@@ -422,6 +452,40 @@ namespace NwTas.Mod
             }
         }
 
+        private static string? CurrentLevelId()
+        {
+            Game? game = Singleton<Game>.Instance;
+            LevelData? level = game != null ? game.GetCurrentLevel() : null;
+            return level != null ? level.levelID : null;
+        }
+
+        /// <summary>
+        /// A script with no `level` line gets the level you pressed F5 in. A file that already names a level is left alone
+        /// (F5 then loads that level, as before). Returns the reloaded timeline, or the original one if nothing changed.
+        /// </summary>
+        private Timeline StampLevelIfMissing(Timeline tl)
+        {
+            if (tl.Header.Level != null || CurrentLevelId() is not string levelId) return tl;
+            string path = _script.FullPath;
+            try
+            {
+                string text = _files.ReadAllText(path);
+                _files.WriteAllTextAtomic(path, ScriptTextEditor.SetHeaderValue(text, "level", levelId));
+                _watcher.MarkSelfWrite(path);
+                LoggerInstance.Msg($"Wrote 'level {levelId}' into {_script.FileName}.");
+                return _script.Load() ?? tl;
+            }
+            catch (System.IO.IOException e)
+            {
+                LoggerInstance.Warning("Could not write the level into the script: " + e.Message);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                LoggerInstance.Warning("Could not write the level into the script: " + e.Message);
+            }
+            return tl;
+        }
+
         /// <summary>F5: (re)read the script file; if it parses, restart the level and play it.</summary>
         private void LoadAndPlay()
         {
@@ -431,6 +495,8 @@ namespace NwTas.Mod
                 LoggerInstance.Warning("Script not played: " + _script.LoadMessage);
                 return;
             }
+
+            tl = StampLevelIfMissing(tl);
 
             if (Controller.LoadScript(tl)) PersistRerecords();
             Controller.PlayFromStart();

@@ -16,14 +16,18 @@ namespace NwTas.Mod
     internal sealed class ScriptSession
     {
         private const string Template =
-            "# NwTas script. Lines: <frames> [keys] [mv=x,y] [yaw pitch]\n" +
+            "# NwTas script. Lines: <frame>> [keys] [mv=x,y] [yaw pitch]\n" +
+            "# Each line starts on its frame and lasts until the next line starts. '+5>' = 5 frames after the previous line.\n" +
             "# keys: W A S D move, J jump, F fire, Q discard, E swap card, R restart\n" +
             "# yaw/pitch are absolute degrees and stay until changed. *** = breakpoint.\n" +
             "timestep 60\n" +
+            "resolution 1920x1080\n" +
+            "fov 80\n" +
             "rerecords 0\n" +
             "\n" +
-            "60\n" +
-            "30 W\n";
+            "0>\n" +
+            "60> W\n" +
+            "90> end\n";
 
         private readonly IFileStore _files;
         private readonly MelonPreferences_Entry<string> _pathPref;
@@ -37,6 +41,9 @@ namespace NwTas.Mod
             _pathPref = cat.CreateEntry("scriptPath", "NwTas/main.nwtas", "Script file",
                 "Path to the .nwtas file; relative paths start in the game's UserData folder.");
         }
+
+        /// <summary>Called with the path after this class rewrites the file itself, so the file watcher doesn't treat it as an edit.</summary>
+        public Action<string>? SelfWritten { get; set; }
 
         public IReadOnlyList<ParseError> Errors { get; private set; } = Array.Empty<ParseError>();
         public string? LoadMessage { get; private set; }
@@ -64,7 +71,20 @@ namespace NwTas.Mod
                     _log.Msg("Created a starter script at " + path);
                 }
 
-                ParseResult result = NwtasParser.Parse(_files.ReadAllText(path));
+                string text = _files.ReadAllText(path);
+                string? upgraded = ScriptConverter.ToFrameNumbered(text);
+                if (upgraded != null)
+                {
+                    // Older count-style file: keep a copy, then rewrite it once as 'frame>' lines (same inputs, same frames).
+                    string backup = path + ".counts.bak";
+                    if (!_files.Exists(backup)) _files.WriteAllTextAtomic(backup, text);
+                    _files.WriteAllTextAtomic(path, upgraded);
+                    SelfWritten?.Invoke(path);
+                    _log.Msg($"Converted {FileName} to frame-numbered lines (the old version is saved as {FileName}.counts.bak).");
+                    text = upgraded;
+                }
+
+                ParseResult result = NwtasParser.Parse(text);
                 Errors = result.Errors;
                 if (!result.Ok)
                 {
