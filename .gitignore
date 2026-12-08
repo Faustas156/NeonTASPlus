@@ -49,8 +49,8 @@ crashlytics-build.properties
 .env
 .env.*
 !.env.example
-# Per-machine game install path (template: src/NwTas.local.props.example)
-src/NwTas.local.props
+# Per-machine game install path (template: src/NeonTASPlus.local.props.example)
+src/NeonTASPlus.local.props
 
 # OS junk
 .DS_Store

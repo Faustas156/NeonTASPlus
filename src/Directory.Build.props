@@ -1,5 +1,5 @@
 <Project>
   <!-- Per-machine settings (game install path) live in a gitignored file next to this one.
-       Copy NwTas.local.props.example to NwTas.local.props and edit the path. -->
-  <Import Project="$(MSBuildThisFileDirectory)NwTas.local.props" Condition="Exists('$(MSBuildThisFileDirectory)NwTas.local.props')" />
+       Copy NeonTASPlus.local.props.example to NeonTASPlus.local.props and edit the path. -->
+  <Import Project="$(MSBuildThisFileDirectory)NeonTASPlus.local.props" Condition="Exists('$(MSBuildThisFileDirectory)NeonTASPlus.local.props')" />
 </Project>

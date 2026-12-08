@@ -1,8 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <!-- Folder that contains "Neon White.exe". -->
-    <NeonWhiteDir>C:\Program Files (x86)\Steam\steamapps\common\Neon White</NeonWhiteDir>
-    <!-- true = after each build, copy NwTas.dll to Mods\ and NwTas.Core.dll to UserLibs\. -->
-    <NwTasDeploy>true</NwTasDeploy>
-  </PropertyGroup>
-</Project>

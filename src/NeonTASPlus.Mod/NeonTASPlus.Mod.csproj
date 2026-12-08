@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Neon White runs Unity 2020.3 Mono; MelonLoader 0.6.1 loads net472-compatible assemblies. -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>NeonTASPlus</AssemblyName>
+    <RootNamespace>NeonTASPlus.Mod</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GameManaged>$(NeonWhiteDir)\Neon White_Data\Managed</GameManaged>
+    <MelonDir>$(NeonWhiteDir)\MelonLoader\net35</MelonDir>
+  </PropertyGroup>
+
+  <Target Name="NeonTASPlusCheckGameDir" BeforeTargets="ResolveAssemblyReferences;CoreCompile">
+    <Error Condition="'$(NeonWhiteDir)' == '' Or !Exists('$(NeonWhiteDir)\Neon White.exe')"
+           Text="NeonWhiteDir is not set or wrong. Copy src\NeonTASPlus.local.props.example to src\NeonTASPlus.local.props and set it to the folder containing 'Neon White.exe'." />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NeonTASPlus.Core\NeonTASPlus.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Game / loader assemblies: compile against them, never copy them (they're the game's files). -->
+  <ItemGroup>
+    <Reference Include="MelonLoader" HintPath="$(MelonDir)\MelonLoader.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(MelonDir)\0Harmony.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameManaged)\Assembly-CSharp-firstpass.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameManaged)\Unity.InputSystem.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManaged)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManaged)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(GameManaged)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(GameManaged)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="UnityEngine.SharedInternalsModule" HintPath="$(GameManaged)\UnityEngine.SharedInternalsModule.dll" Private="false" />
+    <!-- Game's own UI assemblies, for the PAUSED banner drawn with the game's font. -->
+    <Reference Include="UnityEngine.UIModule" HintPath="$(GameManaged)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(GameManaged)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(GameManaged)\Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="NeonLite" HintPath="$(NeonWhiteDir)\Mods\NeonLite.dll" Private="false" />
+    <!-- Soft dependency, only for the preferences recolor (PrefsTheme): the mod still loads without it. -->
+    <Reference Include="MelonPrefManager.Mono" HintPath="$(NeonWhiteDir)\Mods\MelonPrefManager.Mono.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- Deploy: mod to Mods\, its plain-C# core to UserLibs\ (MelonLoader resolves dependencies from there).
+       WarnAndContinue so a build still succeeds while the game is running and has the DLLs locked. -->
+  <Target Name="NeonTASPlusDeploy" AfterTargets="Build" Condition="'$(NeonTASPlusDeploy)' == 'true'">
+    <!-- The mod was called NwTas before the rename; the old DLLs would load next to the new ones. -->
+    <Delete Files="$(NeonWhiteDir)\Mods\NwTas.dll;$(NeonWhiteDir)\UserLibs\NwTas.Core.dll" ContinueOnError="WarnAndContinue" />
+    <Copy SourceFiles="$(TargetDir)NeonTASPlus.dll" DestinationFolder="$(NeonWhiteDir)\Mods" ContinueOnError="WarnAndContinue" />
+    <Copy SourceFiles="$(TargetDir)NeonTASPlus.Core.dll" DestinationFolder="$(NeonWhiteDir)\UserLibs" ContinueOnError="WarnAndContinue" />
+  </Target>
+
+</Project>

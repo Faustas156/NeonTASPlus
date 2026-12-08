@@ -1,6 +1,6 @@
-# NwTas — a TAS tool for Neon White
+# NeonTASPlus — a TAS tool for Neon White
 
-NwTas is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making tool-assisted speedruns (TASes) of Neon White. You write inputs in a plain text file, and the mod plays them back frame by frame, the same way every time. Saving the file restarts the level and jumps to the part you changed.
+NeonTASPlus is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making tool-assisted speedruns (TASes) of Neon White. You write inputs in a plain text file, and the mod plays them back frame by frame, the same way every time. Saving the file restarts the level and jumps to the part you changed.
 
 **Features**
 - A locked, fixed timestep (60 frames per second of game time by default), so every replay comes out the same.
@@ -11,7 +11,7 @@ NwTas is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making
 - An importer for old [Neon-TAS](https://github.com/PandorasFox/Neon-TAS) `.TAS` files.
 - A HUD with position, velocity, horizontal and total speed, yaw/pitch, card/ammo, level timer and movement flags.
 - Fixes for things that would otherwise change between replays: balloon bobbing, sine-wave movers, hit-stop and the random seed.
-- Leaderboard safety through NeonLite's anticheat. While NwTas is installed, times and ghosts are never uploaded.
+- Leaderboard safety through NeonLite's anticheat. While NeonTASPlus is installed, times and ghosts are never uploaded.
 
 ---
 
@@ -21,9 +21,9 @@ NwTas is a [MelonLoader](https://github.com/LavaGang/MelonLoader) mod for making
 |---|---|
 | Neon White (Steam, PC) | Tested on 1.0.2148.3946 |
 | [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) | **0.6.1**, the version modern Neon White mods use |
-| NeonLite | Required. NwTas refuses to run without it |
+| NeonLite | Required. NeonTASPlus refuses to run without it |
 
-NwTas registers with NeonLite's anticheat when the game starts. If NeonLite is missing or that registration fails, NwTas turns itself off. It never runs with leaderboard uploads enabled.
+NeonTASPlus registers with NeonLite's anticheat when the game starts. If NeonLite is missing or that registration fails, NeonTASPlus turns itself off. It never runs with leaderboard uploads enabled.
 
 ---
 
@@ -33,12 +33,13 @@ NwTas registers with NeonLite's anticheat when the game starts. If NeonLite is m
 
 1. Install MelonLoader 0.6.1 into Neon White, start the game once, and close it.
 2. Install NeonLite: `NeonLite.dll` goes in `Neon White\Mods\`.
-3. Copy the NwTas files:
-   - `NwTas.dll` to `Neon White\Mods\`
-   - `NwTas.Core.dll` to `Neon White\UserLibs\`
+3. Copy the NeonTASPlus files:
+   - `NeonTASPlus.dll` to `Neon White\Mods\`
+   - `NeonTASPlus.Core.dll` to `Neon White\UserLibs\`
+   - Coming from the old **NwTas** name: delete `NwTas.dll` from `Mods\` and `NwTas.Core.dll` from `UserLibs\`, or the old mod loads next to the new one. On first start NeonTASPlus moves `UserData\NwTas` to `UserData\NeonTASPlus` and copies your old settings and hotkeys over (the old `[NwTas]` section stays in the cfg file, unused).
 4. Start the game. A red **TAS** watermark appears in the top-right corner. `MelonLoader\Latest.log` should contain:
    ```
-   NeonLite anticheat registered: leaderboard and ghost uploads are blocked while NwTas is loaded.
+   NeonLite anticheat registered: leaderboard and ghost uploads are blocked while NeonTASPlus is loaded.
    ```
 
 ### Option B: build from source
@@ -47,23 +48,23 @@ You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.2
 
 1. Tell the build where the game is. Copy the template:
    ```powershell
-   Copy-Item src\NwTas.local.props.example src\NwTas.local.props
+   Copy-Item src\NeonTASPlus.local.props.example src\NeonTASPlus.local.props
    ```
-   Then open `src\NwTas.local.props` and set `NeonWhiteDir` to the folder that contains `Neon White.exe`, for example `C:\Program Files (x86)\Steam\steamapps\common\Neon White`. This file is gitignored, so your path stays on your machine.
+   Then open `src\NeonTASPlus.local.props` and set `NeonWhiteDir` to the folder that contains `Neon White.exe`, for example `C:\Program Files (x86)\Steam\steamapps\common\Neon White`. This file is gitignored, so your path stays on your machine.
 2. Build and test:
    ```powershell
    scripts\verify.bat
    ```
    Expected output ends with `Passed! ...` and `[verify] OK`.
 
-   With `NwTasDeploy` set to `true`, which is the default, the build copies `NwTas.dll` to `Mods\` and `NwTas.Core.dll` to `UserLibs\` for you. Close the game first: a running game locks the DLL and the copy is skipped with an `MSB3026` warning.
+   With `NeonTASPlusDeploy` set to `true`, which is the default, the build copies `NeonTASPlus.dll` to `Mods\` and `NeonTASPlus.Core.dll` to `UserLibs\` for you. Close the game first: a running game locks the DLL and the copy is skipped with an `MSB3026` warning.
 
 ---
 
 ## Quick start
 
 1. Start a level.
-2. Press **F5**. The first time, this creates `Neon White\UserData\NwTas\main.nwtas` from a template.
+2. Press **F5**. The first time, this creates `Neon White\UserData\NeonTASPlus\main.nwtas` from a template.
 3. Open `main.nwtas` in any text editor and write some inputs:
    ```
    level TUT_MOVEMENT
@@ -213,21 +214,28 @@ Press **F6** to turn your own play into script lines:
 
 ## Importing Neon-TAS files
 
-1. Put `.TAS` files from PandorasFox/Neon-TAS into `Neon White\UserData\NwTas\import\`.
-2. Start the game. Each file is converted to `<name>.nwtas` (as `frame>` lines, like the old Neon-TAS numbering) in `UserData\NwTas\`. An existing `.nwtas` is never overwritten, and the log says how many frames were converted.
+1. Put `.TAS` files from PandorasFox/Neon-TAS into `Neon White\UserData\NeonTASPlus\import\`.
+2. Start the game. Each file is converted to `<name>.nwtas` (as `frame>` lines, like the old Neon-TAS numbering) in `UserData\NeonTASPlus\`. An existing `.nwtas` is never overwritten, and the log says how many frames were converted.
 3. To play one, set `scriptPath` to it (see [Settings](#settings)), or copy its contents into `main.nwtas`.
 
 ---
 
 ## Settings
 
-All settings are in `Neon White\UserData\MelonPreferences.cfg`, in the `[NwTas]` section. The file is created the first time the game runs with the mod. Edit it while the game is closed.
+Settings live in `Neon White\UserData\MelonPreferences.cfg`, in two sections: `[NeonTASPlus]` for general settings and `[NeonTASPlus/Keybinds]` for hotkeys. The file is created the first time the game runs with the mod. Edit it while the game is closed, or use the Melon preferences window if you have MelonPreferencesManager installed. There the same two sections show up as the `NeonTASPlus` and `NeonTASPlus/Keybinds` tabs, recolored to match the mod.
+
+**Keybinds** (`[NeonTASPlus/Keybinds]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `scriptPath` | `NwTas/main.nwtas` | Script file, relative to `UserData\` (an absolute path also works) |
 | `pauseKey`, `frameAdvanceKey`, `slowerKey`, `fasterKey`, `playKey`, `recordKey`, `hudKey` | F1-F7 | Hotkeys, using Unity Input System key names such as `F8`, `Backquote`, `Numpad0` |
 | `frameAdvanceHoldDelay` | `0.5` | Seconds to hold frame advance before it starts repeating |
+
+**General** (`[NeonTASPlus]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `scriptPath` | `NeonTASPlus/main.nwtas` | Script file, relative to `UserData\` (an absolute path also works) |
 | `resumeAfterPause` | `fastforward` | After a `pause` marker stopped a fast-forward: `fastforward` keeps fast-forwarding, `speed` continues at the chosen speed |
 | `pausedAimSpeed` | `1` | Multiplier on mouse speed while aiming in a paused recording; raise it if the camera feels slow |
 | `pauseAtScriptEnd` | `true` | `false` keeps the game running when the script ends instead of pausing |
@@ -252,7 +260,7 @@ The top-left panel shows:
 
 ## Leaderboards
 
-Never submit TAS runs. NwTas uses NeonLite's anticheat for this: while NwTas is loaded, leaderboard and ghost uploads are blocked, and the bottom-left corner shows `ANTICHEAT ACTIVE`. To play for real times again, remove `NwTas.dll` from `Mods\` and restart the game.
+Never submit TAS runs. NeonTASPlus uses NeonLite's anticheat for this: while NeonTASPlus is loaded, leaderboard and ghost uploads are blocked, and the bottom-left corner shows `ANTICHEAT ACTIVE`. To play for real times again, remove `NeonTASPlus.dll` from `Mods\` and restart the game.
 
 ---
 
@@ -260,8 +268,8 @@ Never submit TAS runs. NwTas uses NeonLite's anticheat for this: while NwTas is 
 
 | Problem | Fix |
 |---|---|
-| No TAS watermark, and the log says NwTas is **DISABLED** | NeonLite is missing or failed to load. Install it in `Mods\` |
-| Build error `NeonWhiteDir is not set or wrong` | Create `src\NwTas.local.props` as described in [Build from source](#option-b-build-from-source) |
+| No TAS watermark, and the log says NeonTASPlus is **DISABLED** | NeonLite is missing or failed to load. Install it in `Mods\` |
+| Build error `NeonWhiteDir is not set or wrong` | Create `src\NeonTASPlus.local.props` as described in [Build from source](#option-b-build-from-source) |
 | Build warning `MSB3026 ... Could not copy` | The game is running and has the DLL open. Close it and build again |
 | HUD shows a parse error | Fix the line it names. The previous version of the script keeps playing until you do |
 | Replays drift apart | Check that both replays started with F5 or a save, not by entering the level by hand, and compare the `End of script` lines in the log. Report the level and the script if they differ |
@@ -270,9 +278,9 @@ Never submit TAS runs. NwTas uses NeonLite's anticheat for this: while NwTas is 
 
 ## Project layout (for contributors)
 
-- `src/NwTas.Core/` holds the game-independent logic: script parser and writer, timeline, playback state machine, importer. It has no Unity dependency.
-- `src/NwTas.Core.Tests/` has the xUnit tests for the core (`dotnet test`).
-- `src/NwTas.Mod/` is the MelonLoader mod, a thin layer of Harmony patches, HUD, timing and file handling.
+- `src/NeonTASPlus.Core/` holds the game-independent logic: script parser and writer, timeline, playback state machine, importer. It has no Unity dependency.
+- `src/NeonTASPlus.Core.Tests/` has the xUnit tests for the core (`dotnet test`).
+- `src/NeonTASPlus.Mod/` is the MelonLoader mod, a thin layer of Harmony patches, HUD, timing and file handling.
 - `scripts/verify.bat` builds everything and runs the tests. It exits with code 0 when the build and all tests pass.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for a one-line description of every file.

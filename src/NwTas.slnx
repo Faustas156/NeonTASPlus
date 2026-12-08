@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="NwTas.Core/NwTas.Core.csproj" />
-  <Project Path="NwTas.Core.Tests/NwTas.Core.Tests.csproj" />
-  <Project Path="NwTas.Mod/NwTas.Mod.csproj" />
-</Solution>
